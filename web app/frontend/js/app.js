@@ -173,8 +173,11 @@
   const authNameInput = $("authNameInput");
   const authEmailInput = $("authEmailInput");
   const authPasswordInput = $("authPasswordInput");
+  const authPasswordConfirmWrap = $("authPasswordConfirmWrap");
+  const authPasswordConfirmInput = $("authPasswordConfirmInput");
   const btnAuthPassToggle = $("btnAuthPassToggle");
   const btnAuthSubmit = $("btnAuthSubmit");
+  const btnAuthSwitchHint = $("btnAuthSwitchHint");
   const authGoogleDivider = $("authGoogleDivider");
   const googleSignInBtnWrap = $("googleSignInBtnWrap");
 
@@ -1777,33 +1780,57 @@
     authTabLogin?.setAttribute("aria-selected", String(!isRegisterAuthMode));
     authTabRegister?.setAttribute("aria-selected", String(isRegisterAuthMode));
     authNameWrap?.classList.toggle("hidden", !isRegisterAuthMode);
-    if (btnAuthSubmit) btnAuthSubmit.textContent = isRegisterAuthMode ? "Create Account" : "Sign In";
+    authPasswordConfirmWrap?.classList.toggle("hidden", !isRegisterAuthMode);
+    if (btnAuthSubmit) btnAuthSubmit.textContent = isRegisterAuthMode ? "Create Account & Set Password" : "Sign In";
+    if (btnAuthSwitchHint) {
+      btnAuthSwitchHint.textContent = isRegisterAuthMode
+        ? "Already have an account? Sign In"
+        : "New user? Create account & set your password";
+    }
     if (authPasswordInput) {
       authPasswordInput.setAttribute("autocomplete", isRegisterAuthMode ? "new-password" : "current-password");
     }
+    if (!isRegisterAuthMode && authPasswordConfirmInput) authPasswordConfirmInput.value = "";
     loginErrorMsg?.classList.add("hidden");
   }
   authTabLogin?.addEventListener("click", () => setAuthMode(false));
   authTabRegister?.addEventListener("click", () => setAuthMode(true));
+  btnAuthSwitchHint?.addEventListener("click", () => setAuthMode(!isRegisterAuthMode));
 
   btnAuthPassToggle?.addEventListener("click", () => {
     if (!authPasswordInput) return;
     const isHidden = authPasswordInput.type === "password";
     authPasswordInput.type = isHidden ? "text" : "password";
+    if (authPasswordConfirmInput) authPasswordConfirmInput.type = isHidden ? "text" : "password";
     btnAuthPassToggle.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
   });
+
+  function showAuthError(msg = "") {
+    if (!loginErrorMsg) return;
+    if (msg) {
+      loginErrorMsg.textContent = msg;
+      loginErrorMsg.classList.remove("hidden");
+    } else {
+      loginErrorMsg.classList.add("hidden");
+    }
+  }
 
   emailAuthForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const email = String(authEmailInput?.value || "").trim().toLowerCase();
     const password = String(authPasswordInput?.value || "");
+    const confirmPassword = String(authPasswordConfirmInput?.value || "");
     const name = String(authNameInput?.value || "").trim();
     if (!email || !password) {
-      showGoogleLogin("Please enter both email and password.");
+      showAuthError("Please enter both email and password.");
       return;
     }
     if (isRegisterAuthMode && password.length < 6) {
-      showGoogleLogin("Password must be at least 6 characters.");
+      showAuthError("Password must be at least 6 characters.");
+      return;
+    }
+    if (isRegisterAuthMode && password !== confirmPassword) {
+      showAuthError("Passwords do not match. Please confirm your password.");
       return;
     }
     const route = isRegisterAuthMode ? "/api/auth/register" : "/api/auth/login";
@@ -1816,14 +1843,15 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        showGoogleLogin(data.error || "Authentication failed.");
+        showAuthError(data.error || "Authentication failed.");
         return;
       }
       if (data.token) sessionBearerToken = data.token;
       if (authPasswordInput) authPasswordInput.value = "";
+      if (authPasswordConfirmInput) authPasswordConfirmInput.value = "";
       await applyAuthenticatedUser(data.user);
     } catch (err) {
-      showGoogleLogin(`Could not reach Vani backend: ${err.message}`);
+      showAuthError(`Could not reach Vani backend: ${err.message}`);
     } finally {
       if (btnAuthSubmit) btnAuthSubmit.disabled = false;
     }
@@ -1834,12 +1862,8 @@
     document.documentElement.dataset.locked = "true";
     googleLoginOverlay.classList.remove("hidden");
     if (authPasswordInput) authPasswordInput.value = "";
-    if (msg) {
-      loginErrorMsg.textContent = msg;
-      loginErrorMsg.classList.remove("hidden");
-    } else {
-      loginErrorMsg.classList.add("hidden");
-    }
+    if (authPasswordConfirmInput) authPasswordConfirmInput.value = "";
+    showAuthError(msg);
   }
 
   async function applyAuthenticatedUser(user) {

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VANI — Personal Assistant Agent</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261218" />
+  <link rel="stylesheet" href="/css/style.css?v=20261218b" />
   <script src="/config.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -511,7 +511,11 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
+        <div id="authPasswordConfirmWrap" class="hidden">
+          <input type="password" id="authPasswordConfirmInput" class="msg-input" style="width:100%;" placeholder="Confirm password" autocomplete="new-password" />
+        </div>
         <button type="submit" class="lock-btn-primary" id="btnAuthSubmit">Sign In</button>
+        <button type="button" class="lock-link-btn" id="btnAuthSwitchHint">New user? Create account &amp; set your password</button>
       </form>
 
       <div class="auth-or-divider hidden" id="authGoogleDivider"><span>or</span></div>
@@ -529,6 +533,6 @@
   <script src="/js/lipsync.js?v=20261218"></script>
   <script src="/js/avatar.js?v=20261218"></script>
   <script type="module" src="/js/particles.js?v=20261218"></script>
-  <script src="/js/app.js?v=20261218"></script>
+  <script src="/js/app.js?v=20261218b"></script>
 </body>
 </html>
