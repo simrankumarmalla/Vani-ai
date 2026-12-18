@@ -19,17 +19,18 @@ const SECURITY_HEADERS = {
   "X-Frame-Options": "DENY",
   "X-Permitted-Cross-Domain-Policies": "none",
   "Cross-Origin-Resource-Policy": "same-origin",
-  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
   "Referrer-Policy": "no-referrer",
   "Permissions-Policy": "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()",
   "Content-Security-Policy": [
     "default-src 'self'",
-    "script-src 'self' 'wasm-unsafe-eval'",
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    "script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client",
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com",
+    "img-src 'self' data: blob: https:",
     "media-src 'self' blob: data:",
     "font-src 'self' data:",
-    "connect-src 'self' blob: data:",
+    "frame-src 'self' https://accounts.google.com",
+    "connect-src 'self' blob: data: https://accounts.google.com",
     "object-src 'none'",
     "base-uri 'self'",
     "frame-ancestors 'none'",
@@ -482,6 +483,63 @@ async function handleRequest(req, res) {
     }
 
     // Public pre-unlock auth routes
+    if (pathname === "/api/auth/config" && req.method === "GET") {
+      return sendJson(res, 200, {
+        ok: true,
+        googleClientId: String(process.env.GOOGLE_CLIENT_ID || "").trim(),
+        emailAuthEnabled: true,
+      });
+    }
+
+    if (pathname === "/api/auth/google" && req.method === "POST") {
+      try {
+        const expectedClientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
+        if (!expectedClientId) {
+          return sendJson(res, 400, {
+            ok: false,
+            error: "GOOGLE_CLIENT_ID is not configured in .env yet.",
+          });
+        }
+        const body = await readJsonBody(req);
+        const idToken = String(body?.credential || body?.idToken || "").trim();
+        if (!idToken) {
+          return sendJson(res, 400, { ok: false, error: "Missing Google credential token." });
+        }
+        const verifyRes = await fetch(
+          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+          { signal: AbortSignal.timeout(10000) }
+        );
+        const payload = await verifyRes.json().catch(() => ({}));
+        if (
+          !verifyRes.ok ||
+          !payload ||
+          payload.aud !== expectedClientId ||
+          String(payload.email_verified) !== "true" ||
+          !payload.email
+        ) {
+          return sendJson(res, 401, { ok: false, error: "Google token verification failed." });
+        }
+        const status = auth.getAuthStatus();
+        const email = String(payload.email).trim().toLowerCase();
+        if (status.configured && !status.hasRecoveryEmail) {
+          auth.updateRecoveryContacts?.({ recoveryEmail: email });
+        }
+        const token = issueSessionToken();
+        return sendJson(res, 200, {
+          ok: true,
+          token,
+          user: {
+            email,
+            name: String(payload.name || email.split("@")[0] || "User").trim(),
+            avatar_url: String(payload.picture || "").trim(),
+          },
+          status: auth.getAuthStatus(),
+        });
+      } catch (err) {
+        return sendJson(res, 401, { ok: false, error: redactSecrets(err.message || "Google authentication failed.") });
+      }
+    }
+
     if (pathname === "/api/auth/status" && (req.method === "GET" || req.method === "POST")) {
       const unlocked = isValidSessionToken(req);
       return sendJson(res, 200, {

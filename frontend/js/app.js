@@ -1,6 +1,16 @@
 (() => {
   const $ = (id) => document.getElementById(id);
 
+  const IS_LOCAL_HOST = ["127.0.0.1", "localhost", ""].includes(window.location.hostname);
+  const API_BASE = IS_LOCAL_HOST
+    ? ""
+    : String(window.VANI_API_BASE_URL || "https://vani-54g3.onrender.com").trim().replace(/\/+$/, "");
+
+  function apiUrl(url) {
+    if (/^https?:\/\//i.test(url)) return url;
+    return API_BASE ? `${API_BASE}${url.startsWith("/") ? url : `/${url}`}` : url;
+  }
+
   let authSessionToken = "";
   let memorySessionToken = "";
   let isSessionUnlocked = false;
@@ -31,8 +41,11 @@
     const headers = Object.assign({}, options.headers || {});
     if (authSessionToken) {
       headers["X-Vani-Token"] = authSessionToken;
+      if (!IS_LOCAL_HOST) headers.Authorization = `Bearer ${authSessionToken}`;
     }
-    const res = await fetch(url, Object.assign({}, options, { headers }));
+    const fetchOpts = Object.assign({}, options, { headers });
+    if (!IS_LOCAL_HOST) fetchOpts.credentials = "include";
+    const res = await fetch(apiUrl(url), fetchOpts);
     if (res.status === 403 && !url.startsWith("/api/auth/")) {
       let bodyPeek = {};
       if (url.startsWith("/api/memories")) {
@@ -3723,14 +3736,15 @@
       setLockError("Please enter your password.");
       return;
     }
-    const res = await fetch("/api/auth/login", {
+    const res = await fetch(apiUrl("/api/auth/login"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: IS_LOCAL_HOST ? "same-origin" : "include",
       body: JSON.stringify({ email, password }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
-      setLockError(data.error || "Incorrect password.");
+      setLockError(data.error || "Incorrect email or password.");
       return;
     }
     $("lockPasswordInput").value = "";
@@ -3754,30 +3768,43 @@
       setLockError("Passwords do not match.");
       return;
     }
-    const res = await fetch("/api/auth/setup", {
+    const endpoint = IS_LOCAL_HOST ? "/api/auth/setup" : "/api/auth/signup";
+    const payload = IS_LOCAL_HOST
+      ? {
+          password,
+          recoveryEmail,
+          securityQuestion: $("setupSecQInput").value.trim(),
+          securityAnswer: $("setupSecAInput").value,
+        }
+      : {
+          email: recoveryEmail,
+          password,
+          name: recoveryEmail.split("@")[0],
+        };
+    const res = await fetch(apiUrl(endpoint), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        password,
-        recoveryEmail,
-        securityQuestion: $("setupSecQInput").value.trim(),
-        securityAnswer: $("setupSecAInput").value,
-      }),
+      credentials: IS_LOCAL_HOST ? "same-origin" : "include",
+      body: JSON.stringify(payload),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
-      setLockError(data.error || "Could not save password.");
+      setLockError(data.error || "Could not create account.");
       return;
     }
     authSessionToken = data.token;
     latestAuthStatus = data.status || latestAuthStatus;
     isSessionUnlocked = true;
-    await autoFetchMemorySession(password);
     $("setupPassInput").value = "";
     $("setupConfirmInput").value = "";
     $("setupSecAInput").value = "";
-    $("lockCreatedRecoveryCode").textContent = `RECOVERY CODE: ${data.recoveryCode}`;
-    showLockScreen("recovery_created");
+    if (data.recoveryCode) {
+      await autoFetchMemorySession(password);
+      $("lockCreatedRecoveryCode").textContent = `RECOVERY CODE: ${data.recoveryCode}`;
+      showLockScreen("recovery_created");
+    } else {
+      unlockOverlaySmooth();
+    }
   }
 
   async function submitRecoveryReset() {
@@ -3835,10 +3862,90 @@
     showLockScreen("recovery_created");
   }
 
+  let configuredLockGoogleClientId = "";
+
+  async function handleLockGoogleCredential(response) {
+    setLockError("");
+    try {
+      const res = await fetch(apiUrl("/api/auth/google"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: IS_LOCAL_HOST ? "same-origin" : "include",
+        body: JSON.stringify({ credential: response?.credential || "" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setLockError(data.error || "Google Sign-In verification failed.");
+        return;
+      }
+      authSessionToken = data.token;
+      if (data.status) latestAuthStatus = data.status;
+      isSessionUnlocked = true;
+      unlockOverlaySmooth();
+    } catch (err) {
+      setLockError(`Could not reach Vani backend: ${err.message}`);
+    }
+  }
+
+  async function initLockGoogleButton() {
+    const googleSec = $("lockGoogleSection");
+    const gsiWrap = $("lockGoogleBtnWrap");
+    const fallbackBtn = $("btnLockGoogle");
+    let clientId = String(window.VANI_GOOGLE_CLIENT_ID || "").trim();
+    if (!clientId) {
+      try {
+        const cfgRes = await fetch(apiUrl("/api/auth/config"), {
+          credentials: IS_LOCAL_HOST ? "same-origin" : "include",
+        });
+        if (cfgRes.ok) {
+          const cfg = await cfgRes.json();
+          clientId = String(cfg.googleClientId || "").trim();
+        }
+      } catch {}
+    }
+    configuredLockGoogleClientId = clientId;
+    if (!clientId) {
+      googleSec?.classList.add("hidden");
+      return;
+    }
+    googleSec?.classList.remove("hidden");
+    let checks = 0;
+    const waitGsi = () => {
+      if (window.google?.accounts?.id) {
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: handleLockGoogleCredential,
+        });
+        if (gsiWrap) {
+          gsiWrap.innerHTML = "";
+          window.google.accounts.id.renderButton(gsiWrap, {
+            theme: "outline",
+            size: "large",
+            shape: "pill",
+            text: "continue_with",
+          });
+          gsiWrap.classList.remove("hidden");
+          fallbackBtn?.classList.add("hidden");
+        }
+      } else if (checks < 25) {
+        checks += 1;
+        setTimeout(waitGsi, 200);
+      }
+    };
+    waitGsi();
+  }
+
   $("lockTabSetup")?.addEventListener("click", () => showLockScreen("setup"));
   $("lockTabUnlock")?.addEventListener("click", () => showLockScreen("unlock"));
   $("btnLockGoogle")?.addEventListener("click", () => {
-    setLockError("Google OAuth runs on the Cloud Web App (Vercel + Render). Use Email & Password below on this desktop client.");
+    setLockError("");
+    if (configuredLockGoogleClientId && window.google?.accounts?.id) {
+      try {
+        window.google.accounts.id.prompt();
+        return;
+      } catch {}
+    }
+    setLockError("Google Sign-In is still initializing or blocked by a browser blocker. Use Email & Password below.");
   });
   ["lockEmailInput", "lockPasswordInput", "setupEmailInput", "setupPassInput", "setupConfirmInput"]
     .forEach((id) => {
@@ -4236,8 +4343,13 @@
   };
 
   async function init() {
+    initLockGoogleButton();
+    if (!IS_LOCAL_HOST) {
+      showLockScreen("setup");
+      return;
+    }
     try {
-      const res = await fetch("/api/auth/status");
+      const res = await fetch(apiUrl("/api/auth/status"));
       const data = await res.json();
       latestAuthStatus = data || latestAuthStatus;
       if (!data.configured) {
