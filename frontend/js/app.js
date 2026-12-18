@@ -1776,6 +1776,31 @@
     attachChip.classList.add("hidden");
   }
 
+  function executeCloudBrowserActions(actions = []) {
+    const list = Array.isArray(actions) ? actions : [];
+    list.forEach((act, idx) => {
+      if (!act || act.type !== "open_url") return;
+      const rawUrl = String(act.url || "").trim();
+      if (!/^https?:\/\//i.test(rawUrl)) return;
+      setTimeout(() => {
+        try { window.open(rawUrl, "_blank", "noopener,noreferrer"); } catch {}
+      }, idx * 220);
+    });
+  }
+
+  function handleCloudStudyTimer(timer) {
+    if (!timer || !timer.minutes) return;
+    const ms = Math.max(1000, Math.min(180 * 60 * 1000, Number(timer.minutes) * 60 * 1000));
+    const topic = String(timer.topic || "Focus Session").trim();
+    setTimeout(() => {
+      const doneMsg = `Focus timer complete! Great job finishing ${timer.minutes} minutes on "${topic}".`;
+      addChatBubble("VANI", doneMsg, true);
+      if (!isMuted) {
+        playVoiceReply(doneMsg).catch(() => {});
+      }
+    }, ms);
+  }
+
   function sendPrompt(overrideText = null) {
     if (isResponseBusy()) return;
     ensureAudioUnlocked();
@@ -1824,6 +1849,12 @@
         if (myTurnEpoch !== responseEpoch) return;
         const reply = data.reply || "I am right here with you, jaan.";
         addChatBubble("VANI", reply, true, null, null, { mode: turnMood });
+        if (Array.isArray(data.actions) && data.actions.length) {
+          executeCloudBrowserActions(data.actions);
+        }
+        if (data.timer) {
+          handleCloudStudyTimer(data.timer);
+        }
         if (!isMuted && turnMood === currentMood && myTurnEpoch === responseEpoch) {
           await playVoiceReply(
             reply,
@@ -2266,6 +2297,12 @@
         }
         const reply = data.reply || "I am right here with you, jaan.";
         addChatBubble("VANI", reply, true, null, null, { mode: turnMood });
+        if (Array.isArray(data.actions) && data.actions.length) {
+          executeCloudBrowserActions(data.actions);
+        }
+        if (data.timer) {
+          handleCloudStudyTimer(data.timer);
+        }
 
         if (!isMuted && turnMood === currentMood && myTurnEpoch === responseEpoch) {
           setDockState("speaking", "Vani is speaking", "Speak clearly anytime to interrupt, or just listen");
@@ -2768,6 +2805,14 @@
     github: "https://github.com/simrankumarmalla",
     gmail: "https://mail.google.com",
     speedtest: "https://www.speedtest.net",
+    spotify: "https://open.spotify.com",
+    whatsapp: "https://web.whatsapp.com",
+    calculator: "https://www.google.com/search?q=calculator",
+    weather: "https://www.google.com/search?q=weather",
+    chrome: "https://www.google.com",
+    vscode: "https://vscode.dev",
+    todo: "https://tasks.google.com",
+    notepad: "https://keep.google.com",
   };
   const QUICK_APP_STATUS_LABELS = {
     nxtwave: "Opening NxtWave Learning Portal...",
@@ -2809,6 +2854,25 @@
     quickAppsModal.classList.add("hidden");
     console.info("[QuickApps] Triggering:", normalizedKey);
     setVaniStatus(QUICK_APP_STATUS_LABELS[normalizedKey] || `Opening ${normalizedKey}...`);
+
+    if (!IS_LOCAL_HOST) {
+      try {
+        if (normalizedKey === "all_quick_apps") {
+          const urls = Object.values(WEB_QUICK_URLS);
+          urls.forEach((u, i) => {
+            setTimeout(() => { try { window.open(u, "_blank", "noopener,noreferrer"); } catch {} }, i * 220);
+          });
+          addChatBubble("Vani", `Done! Opening all ${urls.length} Quick Apps websites for you.`, true);
+        } else {
+          const targetUrl = WEB_QUICK_URLS[normalizedKey] || `https://www.google.com/search?q=${encodeURIComponent(normalizedKey)}`;
+          window.open(targetUrl, "_blank", "noopener,noreferrer");
+          addChatBubble("Vani", `Done! Opened ${normalizedKey} for you.`, true);
+        }
+      } finally {
+        setVaniStatus(handsFreeActive ? (micPausedByUser ? "Mic Paused" : "Listening") : "Online");
+      }
+      return;
+    }
 
     try {
       const res = await authFetch("/api/quick-app", {

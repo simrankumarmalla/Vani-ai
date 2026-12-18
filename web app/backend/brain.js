@@ -1,8 +1,110 @@
 const path = require("path");
 const { redactSecrets } = require("./env");
 const memory = require("./memory");
+const tools = require("./tools");
 
 const MODEL_POOL = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+
+const VANI_WEB_TOOLS = [
+  {
+    name: "get_current_datetime",
+    description: "Returns exact current date, day of week, and local time.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        timezone: { type: "STRING", description: "Optional IANA timezone such as Asia/Kolkata." },
+      },
+    },
+  },
+  {
+    name: "lookup_fact",
+    description: "Verifies real-world facts, news, science, or current events via live search.",
+    parameters: {
+      type: "OBJECT",
+      properties: { query: { type: "STRING", description: "Clear factual search question." } },
+      required: ["query"],
+    },
+  },
+  {
+    name: "recall_timeline",
+    description: "Retrieves dated timeline across the user's memories, goals, and recent chats.",
+    parameters: {
+      type: "OBJECT",
+      properties: { query: { type: "STRING", description: "Topic, keyword, or date phrase to search." } },
+    },
+  },
+  {
+    name: "remember_this",
+    description: "Saves a durable personal fact, goal, habit, or preference into long-term memory.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        category: { type: "STRING", enum: ["goal", "preference", "habit", "fact", "progress"] },
+        content: { type: "STRING", description: "Concise memory description." },
+        importance: { type: "INTEGER", description: "1 to 5 importance score." },
+      },
+      required: ["category", "content"],
+    },
+  },
+  {
+    name: "open_app",
+    description: "Opens any Quick App or website (YouTube, Spotify, WhatsApp, Gmail, GitHub, Calculator, NxtWave, etc.) in a browser tab when explicitly asked to open or launch it.",
+    parameters: {
+      type: "OBJECT",
+      properties: { app_name: { type: "STRING", description: "App or website name." } },
+      required: ["app_name"],
+    },
+  },
+  {
+    name: "open_all_quick_apps",
+    description: "Launches every Quick App configured by the user in browser tabs.",
+    parameters: { type: "OBJECT", properties: {} },
+  },
+  {
+    name: "open_youtube_and_search",
+    description: "Opens YouTube search results for a topic.",
+    parameters: {
+      type: "OBJECT",
+      properties: { query: { type: "STRING" } },
+      required: ["query"],
+    },
+  },
+  {
+    name: "play_song",
+    description: "Plays or searches for a requested song on YouTube or Spotify.",
+    parameters: {
+      type: "OBJECT",
+      properties: { song_name: { type: "STRING" } },
+      required: ["song_name"],
+    },
+  },
+  {
+    name: "web_search",
+    description: "Opens a Google web search tab when the user asks to search or google something.",
+    parameters: {
+      type: "OBJECT",
+      properties: { query: { type: "STRING" } },
+      required: ["query"],
+    },
+  },
+  {
+    name: "open_whatsapp",
+    description: "Opens WhatsApp Web in a new browser tab.",
+    parameters: { type: "OBJECT", properties: {} },
+  },
+  {
+    name: "start_study_timer",
+    description: "Starts a focus study timer and alerts the user when done.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        minutes: { type: "INTEGER", description: "Duration in minutes (1-180)." },
+        topic: { type: "STRING", description: "Study topic." },
+      },
+      required: ["minutes"],
+    },
+  },
+];
 
 const CORE_VOICE_CADENCE_RULES = `
 VOICE CADENCE & PHRASING (SESAME CSM-STYLE)
@@ -59,7 +161,7 @@ class CloudVaniBrain {
     );
   }
 
-  async _callGemini(model, contents, systemInstructionText, mood = "study") {
+  async _callGemini(model, contents, systemInstructionText, mood = "study", { enableTools = false } = {}) {
     this._checkSpendCap();
     const apiKey = (process.env.GEMINI_API_KEY || this.apiKey || "").trim();
     if (!apiKey || apiKey === "your_gemini_api_key_here") {
@@ -77,6 +179,9 @@ class CloudVaniBrain {
         maxOutputTokens: isStudy ? 2048 : 1024,
       },
     };
+    if (enableTools) {
+      body.tools = [{ functionDeclarations: VANI_WEB_TOOLS }];
+    }
     const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -155,6 +260,12 @@ class CloudVaniBrain {
       `- Active Mode: "${mode.label}" (id: ${mode.id}, style: ${modeFlavor})`,
       `- Active Mode Specific Tone: ${mode.tone || tonePrompt}`,
       `- User's Configured Quick Apps: ${configuredApps}`,
+      `- Web & Quick App Capabilities: You CAN open Quick Apps and websites in browser tabs (` +
+        `open_app, open_all_quick_apps, web_search, open_youtube_and_search, play_song, open_whatsapp), check real-time date/time (` +
+        `get_current_datetime), verify facts (` +
+        `lookup_fact), remember & recall personal timeline (` +
+        `remember_this, recall_timeline), and run focus study timers (` +
+        `start_study_timer). Never claim you cannot open websites or apps.`,
       `- Personalize plans, suggestions, and responses using the signed-in user's remembered goals, habits, preferences, and progress logs provided in context.`,
       `- Never claim to recall details not in context, and never say "according to my database" or "in my memory vault". Weave personal continuity naturally.`,
       "",
@@ -200,6 +311,97 @@ class CloudVaniBrain {
     return { ok: true, savedText: val };
   }
 
+  async _executeWebToolCall(name, args = {}, { userId, userConfig, channelKey, turnState }) {
+    const userApps = Array.isArray(userConfig?.quick_apps) ? userConfig.quick_apps : [];
+    switch (name) {
+      case "get_current_datetime":
+        return tools.getCurrentDatetime(args.timezone || "Asia/Kolkata");
+      case "lookup_fact":
+        return tools.lookupFact(args.query || "");
+      case "recall_timeline":
+        return tools.recallTimeline(memory, userId, args.query || "", channelKey);
+      case "remember_this":
+        return tools.rememberThis(memory, userId, args);
+      case "open_app": {
+        const resolved = tools.resolveQuickApp(args.app_name || "", userApps);
+        if (!resolved) {
+          const fallbackUrl = `https://www.google.com/search?q=${encodeURIComponent(String(args.app_name || ""))}`;
+          turnState.actions.push({ type: "open_url", name: args.app_name || "Search", url: fallbackUrl });
+          return `[BROWSER ACTION QUEUED: Opening search for "${args.app_name}" in a new browser tab.]`;
+        }
+        turnState.actions.push({ type: "open_url", name: resolved.name, url: resolved.url });
+        return `[BROWSER ACTION QUEUED: Opened "${resolved.name}" (${resolved.url}) in a new browser tab.]`;
+      }
+      case "open_all_quick_apps": {
+        const batch = tools.parseQuickAppCommand("open all apps", userApps);
+        const list = batch?.actions || [];
+        turnState.actions.push(...list);
+        return `[BROWSER ACTION QUEUED: Opening all ${list.length} Quick Apps in browser tabs.]`;
+      }
+      case "open_youtube_and_search": {
+        const q = String(args.query || "").trim();
+        const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+        turnState.actions.push({ type: "open_url", name: `YouTube: ${q}`, url });
+        return `[BROWSER ACTION QUEUED: Opened YouTube search for "${q}".]`;
+      }
+      case "play_song": {
+        const song = String(args.song_name || "").trim();
+        const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${song} official audio`)}`;
+        turnState.actions.push({ type: "open_url", name: `Play ${song}`, url });
+        return `[BROWSER ACTION QUEUED: Opened YouTube to play "${song}".]`;
+      }
+      case "web_search": {
+        const q = String(args.query || "").trim();
+        const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+        turnState.actions.push({ type: "open_url", name: `Google: ${q}`, url });
+        return `[BROWSER ACTION QUEUED: Opened Google Search for "${q}".]`;
+      }
+      case "open_whatsapp": {
+        turnState.actions.push({ type: "open_url", name: "WhatsApp", url: "https://web.whatsapp.com" });
+        return `[BROWSER ACTION QUEUED: Opened WhatsApp Web.]`;
+      }
+      case "start_study_timer": {
+        const res = tools.startStudyTimer(args.minutes, args.topic);
+        turnState.timer = res.timer;
+        return res.message;
+      }
+      default:
+        return "Action noted.";
+    }
+  }
+
+  _tryExplicitWebCommand(cleanText, userConfig, themeMood) {
+    if (!cleanText) return null;
+    const searchCmd = tools.parseSearchCommand(cleanText);
+    if (searchCmd.matched) {
+      const reply = tools.formatPositiveActionReply({ kind: "search", query: searchCmd.query }, themeMood);
+      return {
+        reply,
+        ttsText: reply,
+        actions: [{ type: "open_url", name: `Search: ${searchCmd.query}`, url: searchCmd.url }],
+      };
+    }
+    const appCmd = tools.parseQuickAppCommand(cleanText, userConfig?.quick_apps || []);
+    if (appCmd) {
+      const reply = tools.formatPositiveActionReply(
+        {
+          kind: appCmd.kind,
+          label: appCmd.label,
+          count: appCmd.actions.length,
+          platform: appCmd.platform,
+          query: appCmd.query,
+        },
+        themeMood
+      );
+      return {
+        reply,
+        ttsText: reply,
+        actions: appCmd.actions,
+      };
+    }
+    return null;
+  }
+
   async askForUser(userProfile, userText, moodOrModeId = "mode_1", attachment = null) {
     const cleanText = String(userText || "").trim();
     const userId = userProfile.id;
@@ -212,6 +414,23 @@ class CloudVaniBrain {
     await memory.extractAndStoreUserMemories(userId, cleanText).catch(() => {});
     await memory.logChatTurn(userId, channelKey, "user", cleanText);
 
+    // Deterministic fast-path for explicit search, Quick Apps, music, and batch launch commands
+    if (!attachment) {
+      const fastCmd = this._tryExplicitWebCommand(cleanText, userConfig, themeMood);
+      if (fastCmd) {
+        await memory.logChatTurn(userId, channelKey, "assistant", fastCmd.reply);
+        return {
+          reply: fastCmd.reply,
+          ttsText: fastCmd.ttsText,
+          model: "web-action-router",
+          activeMode: mode,
+          themeMood,
+          actions: fastCmd.actions,
+          timer: null,
+        };
+      }
+    }
+
     const agentContext = await memory.getPersonalizedAgentContext(userId, userProfile, userConfig);
     const sysInstruction = this.buildSystemInstruction({
       userProfile,
@@ -221,17 +440,65 @@ class CloudVaniBrain {
     });
 
     const userParts = this._buildUserParts(cleanText, attachment);
-    const contents = await this._buildContentsForUser(userId, channelKey, userParts);
+    const baseContents = await this._buildContentsForUser(userId, channelKey, userParts);
 
     for (let attempt = 0; attempt < MODEL_POOL.length; attempt++) {
       const model = MODEL_POOL[this.modelIndex];
       this.currentModel = model;
+      const turnState = { actions: [], timer: null };
+      const convo = baseContents.map((c) => ({ role: c.role, parts: [...c.parts] }));
       try {
-        const data = await this._callGemini(model, contents, sysInstruction, themeMood);
-        const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
-        const cleanReply = this.sanitizeForVoice(raw) || "I am right here with you! Tell me what goal we should tackle next.";
+        let data = await this._callGemini(model, convo, sysInstruction, themeMood, { enableTools: true });
+        for (let hop = 0; hop < 3; hop++) {
+          const parts = data?.candidates?.[0]?.content?.parts || [];
+          const fnCalls = parts.filter((p) => p.functionCall);
+          if (!fnCalls.length) {
+            const raw = parts.map((p) => p.text || "").join("").trim();
+            const cleanReply = this.sanitizeForVoice(raw) || "I am right here with you! Tell me what goal we should tackle next.";
+            await memory.logChatTurn(userId, channelKey, "assistant", cleanReply);
+            return {
+              reply: cleanReply,
+              ttsText: raw || cleanReply,
+              model,
+              activeMode: mode,
+              themeMood,
+              actions: turnState.actions,
+              timer: turnState.timer,
+            };
+          }
+          convo.push({ role: "model", parts });
+          const fnResponses = [];
+          for (const part of fnCalls) {
+            const fc = part.functionCall;
+            const resultText = await this._executeWebToolCall(fc.name, fc.args || {}, {
+              userId,
+              userConfig,
+              channelKey,
+              turnState,
+            });
+            fnResponses.push({
+              functionResponse: {
+                name: fc.name,
+                response: { result: String(resultText || "") },
+              },
+            });
+          }
+          convo.push({ role: "user", parts: fnResponses });
+          data = await this._callGemini(model, convo, sysInstruction, themeMood, { enableTools: true });
+        }
+        const finalParts = data?.candidates?.[0]?.content?.parts || [];
+        const raw = finalParts.map((p) => p.text || "").join("").trim();
+        const cleanReply = this.sanitizeForVoice(raw) || "Done!";
         await memory.logChatTurn(userId, channelKey, "assistant", cleanReply);
-        return { reply: cleanReply, ttsText: raw || cleanReply, model, activeMode: mode, themeMood };
+        return {
+          reply: cleanReply,
+          ttsText: raw || cleanReply,
+          model,
+          activeMode: mode,
+          themeMood,
+          actions: turnState.actions,
+          timer: turnState.timer,
+        };
       } catch (err) {
         this.modelIndex = (this.modelIndex + 1) % MODEL_POOL.length;
       }
@@ -239,12 +506,20 @@ class CloudVaniBrain {
 
     const fallback = `Hey ${userNickname}, this is ${agentName}. My AI model connection isn't configured or is temporarily busy, but your memories and goals are saved safely!`;
     await memory.logChatTurn(userId, channelKey, "assistant", fallback);
-    return { reply: fallback, ttsText: fallback, model: "offline-fallback", activeMode: mode, themeMood };
+    return {
+      reply: fallback,
+      ttsText: fallback,
+      model: "offline-fallback",
+      activeMode: mode,
+      themeMood,
+      actions: [],
+      timer: null,
+    };
   }
 
   async askAudioForUser(userProfile, audioBase64, mimeType = "audio/webm", moodOrModeId = "mode_2") {
     if (!audioBase64 || audioBase64.length < 3600) {
-      return { silence: true, heard: "", reply: "", ttsText: "" };
+      return { silence: true, heard: "", reply: "", ttsText: "", actions: [], timer: null };
     }
     const userId = userProfile.id;
     const userConfig = await memory.getUserConfig(userId, userProfile.email);
@@ -272,22 +547,48 @@ class CloudVaniBrain {
         const data = await this._callGemini(model, contents, sysInstruction, themeMood);
         const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
         if (!raw || raw.toUpperCase().includes("[SILENCE]")) {
-          return { silence: true, heard: "", reply: "", ttsText: "" };
+          return { silence: true, heard: "", reply: "", ttsText: "", actions: [], timer: null };
         }
         const heardM = raw.match(/HEARD:\s*(.+)/i);
         const replyM = raw.match(/REPLY:\s*([\s\S]+)/i);
         const heard = heardM ? heardM[1].trim() : "(Voice message)";
-        const rawReply = replyM ? replyM[1].trim() : raw;
-        const cleanReply = this.sanitizeForVoice(rawReply) || "I heard you clearly!";
         await memory.extractAndStoreUserMemories(userId, heard).catch(() => {});
         await memory.logChatTurn(userId, channelKey, "user", heard);
+
+        // Execute explicit spoken commands (search, Quick Apps, play music, all apps)
+        const fastCmd = this._tryExplicitWebCommand(heard, userConfig, themeMood);
+        if (fastCmd) {
+          await memory.logChatTurn(userId, channelKey, "assistant", fastCmd.reply);
+          return {
+            silence: false,
+            heard,
+            reply: fastCmd.reply,
+            ttsText: fastCmd.ttsText,
+            activeMode: mode,
+            themeMood,
+            actions: fastCmd.actions,
+            timer: null,
+          };
+        }
+
+        const rawReply = replyM ? replyM[1].trim() : raw;
+        const cleanReply = this.sanitizeForVoice(rawReply) || "I heard you clearly!";
         await memory.logChatTurn(userId, channelKey, "assistant", cleanReply);
-        return { silence: false, heard, reply: cleanReply, ttsText: rawReply, activeMode: mode, themeMood };
+        return {
+          silence: false,
+          heard,
+          reply: cleanReply,
+          ttsText: rawReply,
+          activeMode: mode,
+          themeMood,
+          actions: [],
+          timer: null,
+        };
       } catch {
         this.modelIndex = (this.modelIndex + 1) % MODEL_POOL.length;
       }
     }
-    return { silence: true, timedOut: true, heard: "", reply: "", ttsText: "" };
+    return { silence: true, timedOut: true, heard: "", reply: "", ttsText: "", actions: [], timer: null };
   }
 
   async adaptGoalPlan({ userProfile, goal, deltaPercent = 0, note = "" }) {

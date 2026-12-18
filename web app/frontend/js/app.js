@@ -321,13 +321,44 @@
   }
 
   let modeChats = {};
-  function addChatBubble(sender, message, isVani = true, modeId = getActiveMode().id) {
+  let activeTimerHandles = [];
+
+  function executeBrowserActions(actions = []) {
+    const list = Array.isArray(actions) ? actions : [];
+    list.forEach((act, idx) => {
+      if (!act || act.type !== "open_url") return;
+      const rawUrl = String(act.url || "").trim();
+      if (!/^https?:\/\//i.test(rawUrl)) return;
+      setTimeout(() => {
+        try { window.open(rawUrl, "_blank", "noopener,noreferrer"); } catch {}
+      }, idx * 220);
+    });
+  }
+
+  function handleWebStudyTimer(timer) {
+    if (!timer || !timer.minutes) return;
+    const ms = Math.max(1000, Math.min(180 * 60 * 1000, Number(timer.minutes) * 60 * 1000));
+    const topic = String(timer.topic || "Focus Session").trim();
+    const id = setTimeout(() => {
+      const doneMsg = `Focus timer complete! Great job finishing ${timer.minutes} minutes on "${topic}".`;
+      addChatBubble(getAgentName(), doneMsg, true, getActiveMode().id);
+      if (!isMuted) {
+        playVoiceReply(doneMsg).catch(() => {});
+      }
+    }, ms);
+    activeTimerHandles.push(id);
+  }
+
+  function addChatBubble(sender, message, isVani = true, modeId = getActiveMode().id, { actions = [] } = {}) {
     const cleanMsg = String(message || "").trim();
     if (!cleanMsg) return;
     const key = modeId || "mode_1";
     if (!Array.isArray(modeChats[key])) modeChats[key] = [];
     const displaySender = isVani ? getAgentName() : (sender || getUserDisplayName());
-    modeChats[key].push({ sender: displaySender, message: cleanMsg, isVani });
+    const safeActions = Array.isArray(actions)
+      ? actions.filter((a) => a && a.type === "open_url" && /^https?:\/\//i.test(String(a.url || "")))
+      : [];
+    modeChats[key].push({ sender: displaySender, message: cleanMsg, isVani, actions: safeActions });
     if (key !== getActiveMode().id) return;
     const row = document.createElement("div");
     row.className = `chat-row ${isVani ? "vani" : "simran"}`;
@@ -339,13 +370,27 @@
     const body = document.createElement("div");
     body.className = "bubble-body";
     body.textContent = cleanMsg;
+    bubble.appendChild(hdr);
+    bubble.appendChild(body);
+    if (safeActions.length > 0) {
+      const actRow = document.createElement("div");
+      actRow.className = "chat-action-row";
+      for (const act of safeActions) {
+        const a = document.createElement("a");
+        a.className = "chat-action-chip";
+        a.href = act.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = `Open ${act.name || "Link"}`;
+        actRow.appendChild(a);
+      }
+      bubble.appendChild(actRow);
+    }
     const meta = document.createElement("div");
     meta.className = "bubble-meta";
     const t = document.createElement("span");
     t.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     meta.appendChild(t);
-    bubble.appendChild(hdr);
-    bubble.appendChild(body);
     bubble.appendChild(meta);
     row.appendChild(bubble);
     chatScroll.appendChild(row);
@@ -615,16 +660,6 @@
     attachChip.classList.add("hidden");
     addChatBubble(getUserDisplayName(), text || `[Attached ${att.name}]`, false, turnModeId);
 
-    if (/^(?:please\s+)?(?:open|launch)\s+all(?:\s+quick)?\s+apps\b/i.test(text) && !att) {
-      const apps = Array.isArray(userConfig?.quick_apps) ? userConfig.quick_apps : [];
-      const opened = openQuickAppsListInBrowser(apps);
-      const reply = opened
-        ? `Done! Opening all ${opened} of your Quick Apps (${apps.map((a) => a.name).join(", ")}).`
-        : "You do not have any Quick Apps configured yet. Open Settings -> Quick Apps to add your links!";
-      addChatBubble(getAgentName(), reply, true, turnModeId);
-      return;
-    }
-
     pushThinking(1);
     activeTurnAbort = new AbortController();
     try {
@@ -644,8 +679,11 @@
       pushThinking(-1);
       if (myEpoch !== responseEpoch) return;
       const reply = data.reply || "I am right here with you!";
-      addChatBubble(getAgentName(), reply, true, turnModeId);
-      if (!isMuted && data.audioBase64) {
+      const actions = Array.isArray(data.actions) ? data.actions : [];
+      addChatBubble(getAgentName(), reply, true, turnModeId, { actions });
+      if (actions.length) executeBrowserActions(actions);
+      if (data.timer) handleWebStudyTimer(data.timer);
+      if (!isMuted && (data.audioBase64 || data.audioFallback)) {
         await playVoiceReply(
           reply,
           data.audioBase64,
@@ -746,7 +784,7 @@
     }
   });
 
-  // Hands-free mic (VAD + mid-thought awareness)
+  // Hands-free mic (Full VAD + MediaRecorder + /api/voice-chat + SpeechRecognition + Barge-In)
   let handsFreeActive = false;
   let micPausedByUser = false;
   let micStream = null;
@@ -755,6 +793,22 @@
   let micFreqData = null;
   let mediaRecorder = null;
   let recordedChunks = [];
+  let vadRafId = null;
+  let isProcessingVoiceTurn = false;
+  let voiceTurnSeq = 0;
+  let activeVoiceAbort = null;
+  let ambientFloor = 0.016;
+  let calibratingUntil = 0;
+  let calibrationSamples = [];
+  let speechDetected = false;
+  let speechStartedAt = 0;
+  let silenceStartedAt = 0;
+  let peakUtteranceRms = 0;
+  let consecutiveBargeFrames = 0;
+  let interimSpeechText = "";
+  let recognitionRef = null;
+  let recognitionRestartTimer = null;
+  let recognitionRetryMs = 300;
 
   function analyzeTranscriptTurnCompletion(rawInterim = "", { speechDurationMs = 0 } = {}) {
     const clean = String(rawInterim || "").trim();
@@ -765,11 +819,321 @@
     return { isMidThought: false, silenceHoldMs: 440 };
   }
 
+  function getMicVocalBandEnergy() {
+    if (!micAnalyser || !micFreqData || !audioCtx) return 0;
+    micAnalyser.getByteFrequencyData(micFreqData);
+    const binHz = audioCtx.sampleRate / micAnalyser.fftSize;
+    const minBin = Math.max(1, Math.floor(250 / binHz));
+    const maxBin = Math.min(micFreqData.length - 1, Math.ceil(3500 / binHz));
+    let sum = 0;
+    let count = 0;
+    for (let i = minBin; i <= maxBin; i++) {
+      sum += micFreqData[i];
+      count += 1;
+    }
+    return count ? sum / (count * 255) : 0;
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || "").split(",")[1] || "");
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  }
+
+  function startWebSpeechRecognizer() {
+    if (!handsFreeActive || micPausedByUser || recognitionRef) return;
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    try {
+      const rec = new SR();
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.lang = "en-IN";
+      recognitionRef = rec;
+      rec.onstart = () => { recognitionRetryMs = 300; };
+      rec.onresult = (ev) => {
+        recognitionRetryMs = 300;
+        const last = ev?.results?.[ev.results.length - 1];
+        const txt = last?.[0]?.transcript || "";
+        if (txt.trim()) interimSpeechText = txt.trim();
+      };
+      rec.onerror = (ev) => {
+        const c = String(ev?.error || "").toLowerCase();
+        if (c === "not-allowed" || c === "service-not-allowed") return;
+        recognitionRetryMs = Math.min(800, Math.max(300, Math.round(recognitionRetryMs * 1.6)));
+      };
+      rec.onend = () => {
+        if (handsFreeActive && !micPausedByUser && recognitionRef === rec) {
+          recognitionRestartTimer = setTimeout(() => {
+            recognitionRestartTimer = null;
+            if (handsFreeActive && !micPausedByUser && recognitionRef === rec) {
+              try { rec.start(); } catch {}
+            }
+          }, recognitionRetryMs);
+        }
+      };
+      rec.start();
+    } catch {}
+  }
+
+  function stopWebSpeechRecognizer() {
+    if (recognitionRestartTimer) {
+      clearTimeout(recognitionRestartTimer);
+      recognitionRestartTimer = null;
+    }
+    if (recognitionRef) {
+      const old = recognitionRef;
+      recognitionRef = null;
+      try { old.onend = null; old.stop(); } catch {}
+    }
+  }
+
+  function triggerVoiceBargeIn() {
+    const hadAudio = isVoicePlaybackActive || Boolean(currentAudio);
+    if (hadAudio) {
+      const activeMode = getActiveMode();
+      authFetch("/api/voice-interrupt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ spokenPrefix: activeSpokenText, modeId: activeMode.id, mood: currentMood }),
+      }).catch(() => {});
+    }
+    speechEpoch += 1;
+    stopSpeaking();
+    if (handsFreeActive && !micPausedByUser && !isProcessingVoiceTurn) {
+      micPopupStatus.textContent = "Listening to you...";
+      startUtteranceRecorder({ alreadySpeaking: true });
+    }
+  }
+
+  async function processRecordedUtterance(blob, forceSend = false) {
+    const minBytes = forceSend ? 400 : 2500;
+    if (!handsFreeActive || !blob || blob.size < minBytes) {
+      if (handsFreeActive && !currentAudio) startUtteranceRecorder();
+      return;
+    }
+    if (activeVoiceAbort) {
+      try { activeVoiceAbort.abort(); } catch {}
+    }
+    const mySeq = ++voiceTurnSeq;
+    const ctrl = new AbortController();
+    activeVoiceAbort = ctrl;
+    isProcessingVoiceTurn = true;
+    const active = getActiveMode();
+    const turnModeId = active.id;
+    const turnMood = currentMood;
+    const myEpoch = responseEpoch;
+    interimSpeechText = "";
+    micPopupStatus.textContent = "Processing voice...";
+    pushThinking(1);
+
+    try {
+      const b64 = await blobToBase64(blob);
+      if (mySeq !== voiceTurnSeq || ctrl.signal.aborted) return;
+      const timer = setTimeout(() => { try { ctrl.abort(); } catch {} }, 32000);
+      let res;
+      try {
+        res = await authFetch("/api/voice-chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            audioBase64: b64,
+            mimeType: blob.type || "audio/webm",
+            mood: turnMood,
+            modeId: turnModeId,
+            speak: !isMuted,
+          }),
+          signal: ctrl.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      const data = await res.json();
+      pushThinking(-1);
+      if (myEpoch !== responseEpoch || mySeq !== voiceTurnSeq) return;
+      if (data.silence || data.timedOut) {
+        micPopupStatus.textContent = "Listening";
+        return;
+      }
+      if (data.heard) {
+        addChatBubble(getUserDisplayName(), data.heard, false, turnModeId);
+      }
+      const reply = data.reply || "I am right here with you!";
+      const actions = Array.isArray(data.actions) ? data.actions : [];
+      addChatBubble(getAgentName(), reply, true, turnModeId, { actions });
+      if (actions.length) executeBrowserActions(actions);
+      if (data.timer) handleWebStudyTimer(data.timer);
+      if (!isMuted && (data.audioBase64 || data.audioFallback)) {
+        micPopupStatus.textContent = `${getAgentName()} is speaking...`;
+        await playVoiceReply(
+          reply,
+          data.audioBase64 || null,
+          data.audioMime || "audio/mpeg",
+          data.audioFallback === true,
+          data.remainingSentences || [],
+          data.remainingSentenceTones || []
+        );
+      }
+      refreshProactiveSuggestions();
+    } catch {
+      pushThinking(-1);
+      micPopupStatus.textContent = "Listening";
+    } finally {
+      if (mySeq === voiceTurnSeq) {
+        if (activeVoiceAbort === ctrl) activeVoiceAbort = null;
+        isProcessingVoiceTurn = false;
+      }
+      if (handsFreeActive && !micPausedByUser && mySeq === voiceTurnSeq && !currentAudio) {
+        micPopupStatus.textContent = "Listening";
+        startUtteranceRecorder();
+      }
+    }
+  }
+
+  function startUtteranceRecorder({ alreadySpeaking = false } = {}) {
+    if (!handsFreeActive || micPausedByUser || !micStream || isProcessingVoiceTurn || currentAudio) return;
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      try { mediaRecorder.stop(); } catch {}
+    }
+    const chosenMime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((m) => MediaRecorder.isTypeSupported(m)) || "";
+    recordedChunks = [];
+    speechDetected = Boolean(alreadySpeaking);
+    let onsetMs = alreadySpeaking ? 220 : 0;
+    let totalSpeechMs = alreadySpeaking ? 220 : 0;
+    peakUtteranceRms = alreadySpeaking ? 0.08 : 0;
+    speechStartedAt = alreadySpeaking ? performance.now() : 0;
+    silenceStartedAt = 0;
+    consecutiveBargeFrames = 0;
+    interimSpeechText = "";
+    let lastTs = performance.now();
+    let discard = false;
+    let forceSend = false;
+    const captureStartedAt = performance.now();
+
+    mediaRecorder = chosenMime ? new MediaRecorder(micStream, { mimeType: chosenMime }) : new MediaRecorder(micStream);
+    mediaRecorder._markDiscard = () => { discard = true; };
+    mediaRecorder._markForceSend = () => { forceSend = true; };
+    mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      if (!handsFreeActive || discard) return;
+      const valid = forceSend || (speechDetected && totalSpeechMs >= 350 && peakUtteranceRms >= Math.max(0.055, ambientFloor * 3.0));
+      if (!valid) {
+        startUtteranceRecorder();
+        return;
+      }
+      processRecordedUtterance(new Blob(recordedChunks, { type: mediaRecorder.mimeType || "audio/webm" }), forceSend);
+    };
+    mediaRecorder.start(250);
+    if (vadRafId) cancelAnimationFrame(vadRafId);
+
+    const monitor = () => {
+      if (!handsFreeActive) return;
+      vadRafId = requestAnimationFrame(monitor);
+      const now = performance.now();
+      const dt = Math.min(80, Math.max(1, now - lastTs));
+      lastTs = now;
+      if (micPausedByUser || !micAnalyser || !micTimeData) return;
+
+      micAnalyser.getByteTimeDomainData(micTimeData);
+      let sum = 0;
+      for (let i = 0; i < micTimeData.length; i++) {
+        const v = (micTimeData[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / micTimeData.length);
+      const vocalBand = getMicVocalBandEnergy();
+
+      if (now < calibratingUntil) {
+        calibrationSamples.push(rms);
+        micPopupStatus.textContent = "Calibrating room noise...";
+        if (calibrationSamples.length) {
+          const sorted = [...calibrationSamples].sort((a, b) => a - b);
+          ambientFloor = Math.max(0.014, Math.min(0.065, (sorted[Math.floor(sorted.length * 0.5)] || 0.015) * 1.2));
+        }
+        return;
+      }
+
+      if ((currentAudio || isVoicePlaybackActive) && !isProcessingVoiceTurn) {
+        if (rms > Math.max(0.068, ambientFloor * 3.6) && vocalBand > 0.135) {
+          consecutiveBargeFrames += 1;
+          if (consecutiveBargeFrames >= 3) {
+            consecutiveBargeFrames = 0;
+            triggerVoiceBargeIn();
+          }
+        } else {
+          consecutiveBargeFrames = Math.max(0, consecutiveBargeFrames - 1);
+        }
+        return;
+      }
+      consecutiveBargeFrames = 0;
+      if (isProcessingVoiceTurn) return;
+
+      const startThresh = Math.max(0.052, ambientFloor * 3.0);
+      const contThresh = Math.max(0.032, ambientFloor * 2.0);
+      const activeThresh = speechDetected ? contThresh : startThresh;
+      const isVoice = rms > activeThresh && vocalBand > 0.105;
+
+      if (!speechDetected && rms < startThresh) {
+        ambientFloor = Math.max(0.012, Math.min(0.065, ambientFloor * 0.985 + rms * 0.015));
+      }
+      if (isVoice) {
+        onsetMs += dt;
+        silenceStartedAt = 0;
+        if (!speechDetected && onsetMs >= 180) {
+          speechDetected = true;
+          speechStartedAt = now;
+          totalSpeechMs = onsetMs;
+          peakUtteranceRms = rms;
+        } else if (speechDetected) {
+          totalSpeechMs += dt;
+          peakUtteranceRms = Math.max(peakUtteranceRms, rms);
+        }
+        if (speechDetected) {
+          micPopupStatus.textContent = "Listening: Hearing you";
+          if (now - speechStartedAt >= 13000 && mediaRecorder?.state === "recording") {
+            mediaRecorder.stop();
+          }
+        }
+      } else {
+        onsetMs = Math.max(0, onsetMs - dt * 1.5);
+        if (speechDetected) {
+          if (!silenceStartedAt) silenceStartedAt = now;
+          const cue = analyzeTranscriptTurnCompletion(interimSpeechText, { speechDurationMs: totalSpeechMs });
+          if (now - silenceStartedAt >= cue.silenceHoldMs && totalSpeechMs >= 350) {
+            if (mediaRecorder?.state === "recording") mediaRecorder.stop();
+            return;
+          }
+          if (now - speechStartedAt >= 13000 && mediaRecorder?.state === "recording") {
+            mediaRecorder.stop();
+          }
+        } else if (now - captureStartedAt > 13000 && mediaRecorder?.state === "recording") {
+          mediaRecorder._markDiscard();
+          mediaRecorder.stop();
+          startUtteranceRecorder();
+        }
+      }
+    };
+    vadRafId = requestAnimationFrame(monitor);
+  }
+
   function stopHandsFreeEngine() {
     handsFreeActive = false;
     micPausedByUser = false;
+    voiceTurnSeq += 1;
+    if (vadRafId) {
+      cancelAnimationFrame(vadRafId);
+      vadRafId = null;
+    }
+    stopWebSpeechRecognizer();
+    if (activeVoiceAbort) {
+      try { activeVoiceAbort.abort(); } catch {}
+      activeVoiceAbort = null;
+    }
     if (mediaRecorder && mediaRecorder.state === "recording") {
-      try { mediaRecorder.stop(); } catch {}
+      try { mediaRecorder._markDiscard?.(); mediaRecorder.stop(); } catch {}
     }
     if (micStream) {
       micStream.getTracks().forEach((t) => t.stop());
@@ -777,13 +1141,16 @@
     }
     micPopup.classList.add("hidden");
     btnHandsFree.classList.remove("mic-active-ring");
+    setVaniStatus("Online");
   }
 
   btnHandsFree.addEventListener("click", async () => {
     if (handsFreeActive) return stopHandsFreeEngine();
     if (!navigator.mediaDevices?.getUserMedia) return;
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
       await ensureAudioUnlocked();
       const src = audioCtx.createMediaStreamSource(micStream);
       micAnalyser = audioCtx.createAnalyser();
@@ -792,16 +1159,34 @@
       micFreqData = new Uint8Array(micAnalyser.frequencyBinCount);
       src.connect(micAnalyser);
       handsFreeActive = true;
+      micPausedByUser = false;
+      calibratingUntil = performance.now() + 600;
+      calibrationSamples = [];
       btnHandsFree.classList.add("mic-active-ring");
       micPopup.classList.remove("hidden");
       micPopupStatus.textContent = "Listening";
       micPopupSub.textContent = "Speak naturally; mid-thought pauses stay open";
+      setVaniStatus("Listening");
+      startWebSpeechRecognizer();
+      startUtteranceRecorder();
     } catch {}
   });
   btnMicCancel.addEventListener("click", stopHandsFreeEngine);
+  btnMicSendNow?.addEventListener("click", () => {
+    if (handsFreeActive && mediaRecorder && mediaRecorder.state === "recording") {
+      mediaRecorder._markForceSend?.();
+      mediaRecorder.stop();
+    }
+  });
   btnMicPause.addEventListener("click", () => {
     micPausedByUser = !micPausedByUser;
     micPopupStatus.textContent = micPausedByUser ? "Microphone paused" : "Listening";
+    if (!micPausedByUser && handsFreeActive) {
+      startWebSpeechRecognizer();
+      startUtteranceRecorder();
+    } else {
+      stopWebSpeechRecognizer();
+    }
   });
 
   // Mood Switcher + Ambient Streams & Loving Heart Stars
@@ -2290,8 +2675,11 @@
       userConfig,
       onboardingOpen: Boolean(onboardingModal && !onboardingModal.classList.contains("hidden")),
       isMuted,
+      handsFreeActive,
     }),
     analyzeTranscriptTurnCompletion,
+    executeBrowserActions,
+    handleWebStudyTimer,
     scrollChatToBottom,
     applySessionTokenForTest(token, user) {
       sessionBearerToken = token;

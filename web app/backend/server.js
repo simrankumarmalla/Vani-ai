@@ -473,6 +473,8 @@ function createApp() {
       return res.json({
         ok: true,
         reply: result.reply,
+        actions: result.actions || [],
+        timer: result.timer || null,
         audioBase64: vData.audioBase64,
         audioMime: vData.audioMime,
         audioFallback: vData.audioFallback,
@@ -508,6 +510,8 @@ function createApp() {
         silence: false,
         heard: result.heard,
         reply: result.reply,
+        actions: result.actions || [],
+        timer: result.timer || null,
         audioBase64: vData.audioBase64,
         audioMime: vData.audioMime,
         audioFallback: vData.audioFallback,
