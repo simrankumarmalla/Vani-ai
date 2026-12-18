@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-mood="study" data-theme="study" data-locked="true" data-lock-state="locked">
+<html lang="en" data-mood="study" data-theme="study">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -129,8 +129,8 @@
         </div>
         <p class="proactive-banner-msg" id="proactiveBannerMsg"></p>
         <div class="proactive-banner-actions">
-          <button type="button" class="lock-btn-primary proactive-btn" id="btnProactiveAccept">Accept Plan</button>
-          <button type="button" class="lock-btn-secondary proactive-btn" id="btnProactiveDismiss">Dismiss</button>
+          <button type="button" class="auth-btn-primary proactive-btn" id="btnProactiveAccept">Accept Plan</button>
+          <button type="button" class="auth-btn-secondary proactive-btn" id="btnProactiveDismiss">Dismiss</button>
         </div>
       </div>
 
@@ -246,7 +246,7 @@
           <button type="button" class="quick-open-all-btn" id="btnOpenAllQuickApps" aria-label="Open All Quick Apps">
             <span>Open All</span>
           </button>
-          <button type="button" class="lock-btn-secondary proactive-btn" id="btnQuickAppsEdit" aria-label="Edit Quick Apps">Edit Apps</button>
+          <button type="button" class="auth-btn-secondary proactive-btn" id="btnQuickAppsEdit" aria-label="Edit Quick Apps">Edit Apps</button>
           <button type="button" class="icon-btn mini-btn" data-close="quickAppsModal" aria-label="Close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
@@ -329,7 +329,7 @@
               <option value="productivity">Productivity</option>
             </select>
             <input type="date" id="goalDateInput" class="msg-input" aria-label="Target date" />
-            <button type="button" class="lock-btn-primary" id="btnCreateGoal">Add Goal</button>
+            <button type="button" class="auth-btn-primary" id="btnCreateGoal">Add Goal</button>
           </div>
         </div>
         <div id="goalsList" class="goals-list"></div>
@@ -339,7 +339,7 @@
       <div class="modal-tab-body hidden" id="tabBodyProactive">
         <div class="sec-btn-row" style="justify-content: space-between; align-items: center; margin-bottom: 10px;">
           <span class="sec-feedback" style="margin: 0;">Proactive daily plans &amp; habit check-ins based on your goals.</span>
-          <button type="button" class="lock-btn-primary" id="btnRefreshProactive">Refresh Plan</button>
+          <button type="button" class="auth-btn-primary" id="btnRefreshProactive">Refresh Plan</button>
         </div>
         <div id="proactiveList" class="proactive-list"></div>
       </div>
@@ -376,7 +376,7 @@
           <div class="memory-card">
             <div class="cfg-section-head">
               <h4>Rename &amp; Customize Modes</h4>
-              <button type="button" class="lock-btn-secondary proactive-btn" id="btnCfgAddMode">+ Add Mode</button>
+              <button type="button" class="auth-btn-secondary proactive-btn" id="btnCfgAddMode">+ Add Mode</button>
             </div>
             <div id="cfgModesList" class="cfg-items-list"></div>
           </div>
@@ -388,7 +388,7 @@
             <div class="cfg-app-add-row">
               <input type="text" id="cfgNewAppName" class="msg-input" placeholder="App name (e.g., Notion)" />
               <input type="text" id="cfgNewAppUrl" class="msg-input" placeholder="https://www.notion.so" />
-              <button type="button" class="lock-btn-primary proactive-btn" id="btnCfgAddApp">Add</button>
+              <button type="button" class="auth-btn-primary proactive-btn" id="btnCfgAddApp">Add</button>
             </div>
             <div id="cfgQuickAppsList" class="cfg-items-list"></div>
           </div>
@@ -397,8 +397,8 @@
         <div class="cfg-footer-bar">
           <span class="sec-feedback" id="cfgSaveFeedback" style="margin:0;"></span>
           <div class="cfg-footer-actions">
-            <button type="button" class="lock-btn-secondary proactive-btn" id="btnCfgReset">Reset Defaults</button>
-            <button type="button" class="lock-btn-primary" id="btnCfgSave">Save Settings</button>
+            <button type="button" class="auth-btn-secondary proactive-btn" id="btnCfgReset">Reset Defaults</button>
+            <button type="button" class="auth-btn-primary" id="btnCfgSave">Save Settings</button>
           </div>
         </div>
       </div>
@@ -419,7 +419,7 @@
         <div class="onb-progress-fill" id="onbProgressFill" style="width: 33%;"></div>
       </div>
 
-      <div class="lock-error hidden" id="onbErrorMsg"></div>
+      <div class="auth-error hidden" id="onbErrorMsg"></div>
 
       <!-- Step 1: Agent Name, Nickname & Tone -->
       <div class="onb-step-body" id="onbStep1">
@@ -446,7 +446,7 @@
       <div class="onb-step-body hidden" id="onbStep2">
         <div class="cfg-section-head">
           <span class="cfg-hint">Rename existing modes (e.g., Work, Study, Life Partner) or add custom modes.</span>
-          <button type="button" class="lock-btn-secondary proactive-btn" id="btnOnbAddMode">+ Add Mode</button>
+          <button type="button" class="auth-btn-secondary proactive-btn" id="btnOnbAddMode">+ Add Mode</button>
         </div>
         <div class="cfg-chip-row" id="onbModePresetChips">
           <button type="button" class="cfg-chip" data-mode-label="Work" data-mode-theme="blue" data-mode-tone="Focused, structured, proactive productivity partner">+ Work</button>
@@ -463,7 +463,7 @@
         <div class="cfg-app-add-row">
           <input type="text" id="onbNewAppName" class="msg-input" placeholder="App name (e.g., Notion)" />
           <input type="text" id="onbNewAppUrl" class="msg-input" placeholder="https://www.notion.so" />
-          <button type="button" class="lock-btn-primary proactive-btn" id="btnOnbAddApp">Add</button>
+          <button type="button" class="auth-btn-primary proactive-btn" id="btnOnbAddApp">Add</button>
         </div>
         <div class="cfg-chip-row" id="onbAppPresetChips">
           <button type="button" class="cfg-chip" data-app-name="LinkedIn" data-app-url="https://www.linkedin.com">+ LinkedIn</button>
@@ -475,37 +475,37 @@
       </div>
 
       <div class="onb-footer-row">
-        <button type="button" class="lock-btn-secondary hidden" id="btnOnbBack">Back</button>
+        <button type="button" class="auth-btn-secondary hidden" id="btnOnbBack">Back</button>
         <div class="cfg-footer-actions">
-          <button type="button" class="lock-btn-primary" id="btnOnbNext">Next</button>
-          <button type="button" class="lock-btn-primary hidden" id="btnOnbFinish">Finish &amp; Start</button>
+          <button type="button" class="auth-btn-primary" id="btnOnbNext">Next</button>
+          <button type="button" class="auth-btn-primary hidden" id="btnOnbFinish">Finish &amp; Start</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Liquid Glass Public Sign-In & Registration Gate (Email/Password + Optional Google OAuth) -->
-  <div class="lock-overlay" id="googleLoginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
-    <div class="lock-card">
-      <div class="lock-badge" aria-hidden="true">
+  <!-- Liquid Glass Public Sign-In & Registration Screen (No Lock Screen) -->
+  <div class="auth-overlay" id="googleLoginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="auth-card">
+      <div class="auth-badge" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
       </div>
-      <h2 class="lock-title" id="loginTitle">VANI — Personal Assistant</h2>
-      <p class="lock-subtitle" id="loginSubtitle">Sign in or create your free account to unlock your custom tone, modes, Quick Apps, memories, and goals.</p>
+      <h2 class="auth-title" id="loginTitle">VANI — Personal Assistant</h2>
+      <p class="auth-subtitle" id="loginSubtitle">Sign in or create your free account to access your custom tone, modes, Quick Apps, memories, and goals.</p>
 
       <div class="auth-mode-tabs" role="tablist" aria-label="Authentication mode">
         <button type="button" class="auth-mode-tab active" id="authTabLogin" role="tab" aria-selected="true">Sign In</button>
         <button type="button" class="auth-mode-tab" id="authTabRegister" role="tab" aria-selected="false">Create Account</button>
       </div>
 
-      <div class="lock-error hidden" id="loginErrorMsg"></div>
+      <div class="auth-error hidden" id="loginErrorMsg"></div>
 
       <form id="emailAuthForm" class="sec-form-stack" novalidate>
         <div id="authNameWrap" class="hidden">
           <input type="text" id="authNameInput" class="msg-input" style="width:100%;" maxlength="80" placeholder="Your name (e.g., Alex)" autocomplete="name" />
         </div>
         <input type="email" id="authEmailInput" class="msg-input" placeholder="Email address" autocomplete="email" required />
-        <div class="lock-input-wrap">
+        <div class="auth-input-wrap">
           <input type="password" id="authPasswordInput" class="msg-input" placeholder="Password (min 6 characters)" autocomplete="current-password" required />
           <button type="button" class="eye-toggle-btn" id="btnAuthPassToggle" aria-label="Show password">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -514,8 +514,8 @@
         <div id="authPasswordConfirmWrap" class="hidden">
           <input type="password" id="authPasswordConfirmInput" class="msg-input" style="width:100%;" placeholder="Confirm password" autocomplete="new-password" />
         </div>
-        <button type="submit" class="lock-btn-primary" id="btnAuthSubmit">Sign In</button>
-        <button type="button" class="lock-link-btn" id="btnAuthSwitchHint">New user? Create account &amp; set your password</button>
+        <button type="submit" class="auth-btn-primary" id="btnAuthSubmit">Sign In</button>
+        <button type="button" class="auth-link-btn" id="btnAuthSwitchHint">New user? Create account &amp; set your password</button>
       </form>
 
       <div class="auth-or-divider hidden" id="authGoogleDivider"><span>or</span></div>

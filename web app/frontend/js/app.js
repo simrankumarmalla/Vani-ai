@@ -1053,7 +1053,7 @@
 
       const delBtn = document.createElement("button");
       delBtn.type = "button";
-      delBtn.className = "lock-btn-secondary proactive-btn";
+      delBtn.className = "auth-btn-secondary proactive-btn";
       delBtn.textContent = "Remove";
       delBtn.disabled = modesDraft.length <= 1;
       delBtn.addEventListener("click", () => {
@@ -1114,7 +1114,7 @@
 
       const delBtn = document.createElement("button");
       delBtn.type = "button";
-      delBtn.className = "lock-btn-secondary proactive-btn";
+      delBtn.className = "auth-btn-secondary proactive-btn";
       delBtn.textContent = "Remove";
       delBtn.addEventListener("click", () => {
         appsDraft.splice(idx, 1);
@@ -1461,7 +1461,7 @@
 
       const editBtn = document.createElement("button");
       editBtn.type = "button";
-      editBtn.className = "lock-btn-secondary proactive-btn";
+      editBtn.className = "auth-btn-secondary proactive-btn";
       editBtn.textContent = editingMemoryId === mem.id ? "Cancel" : "Edit";
       editBtn.onclick = () => {
         editingMemoryId = editingMemoryId === mem.id ? null : mem.id;
@@ -1470,7 +1470,7 @@
 
       const delBtn = document.createElement("button");
       delBtn.type = "button";
-      delBtn.className = "lock-btn-secondary proactive-btn";
+      delBtn.className = "auth-btn-secondary proactive-btn";
       delBtn.textContent = "Delete";
       delBtn.onclick = async () => {
         const res = await authFetch(`/api/memories/${encodeURIComponent(mem.id)}`, { method: "DELETE" });
@@ -1501,7 +1501,7 @@
         txt.value = mem.content;
         const saveEditBtn = document.createElement("button");
         saveEditBtn.type = "button";
-        saveEditBtn.className = "lock-btn-primary proactive-btn";
+        saveEditBtn.className = "auth-btn-primary proactive-btn";
         saveEditBtn.textContent = "Save Changes";
         saveEditBtn.onclick = async () => {
           const res = await authFetch(`/api/memories/${encodeURIComponent(mem.id)}`, {
@@ -1586,7 +1586,7 @@
 
       const delBtn = document.createElement("button");
       delBtn.type = "button";
-      delBtn.className = "lock-btn-secondary proactive-btn";
+      delBtn.className = "auth-btn-secondary proactive-btn";
       delBtn.textContent = "Delete";
       delBtn.onclick = async () => {
         const r = await authFetch(`/api/goals/${encodeURIComponent(g.id)}`, { method: "DELETE" });
@@ -1623,7 +1623,7 @@
       noteInput.placeholder = "What did you accomplish or struggle with?";
       const logBtn = document.createElement("button");
       logBtn.type = "button";
-      logBtn.className = "lock-btn-primary proactive-btn";
+      logBtn.className = "auth-btn-primary proactive-btn";
       logBtn.textContent = "Log & Adapt";
       logBtn.onclick = async () => {
         const r = await authFetch(`/api/goals/${encodeURIComponent(g.id)}/progress`, {
@@ -1716,7 +1716,7 @@
           row.className = "proactive-banner-actions";
           const acc = document.createElement("button");
           acc.type = "button";
-          acc.className = "lock-btn-primary proactive-btn";
+          acc.className = "auth-btn-primary proactive-btn";
           acc.textContent = "Accept Plan";
           acc.onclick = async () => {
             await authFetch(`/api/suggestions/${encodeURIComponent(s.id)}/respond`, {
@@ -1728,7 +1728,7 @@
           };
           const dis = document.createElement("button");
           dis.type = "button";
-          dis.className = "lock-btn-secondary proactive-btn";
+          dis.className = "auth-btn-secondary proactive-btn";
           dis.textContent = "Dismiss";
           dis.onclick = async () => {
             await authFetch(`/api/suggestions/${encodeURIComponent(s.id)}/respond`, {
@@ -1859,7 +1859,6 @@
 
   function showGoogleLogin(msg = "") {
     isSessionReady = false;
-    document.documentElement.dataset.locked = "true";
     googleLoginOverlay.classList.remove("hidden");
     if (authPasswordInput) authPasswordInput.value = "";
     if (authPasswordConfirmInput) authPasswordConfirmInput.value = "";
@@ -1877,7 +1876,6 @@
     settingsModal?.classList.add("hidden");
     quickAppsModal?.classList.add("hidden");
     onboardingModal?.classList.add("hidden");
-    document.documentElement.dataset.locked = "false";
     googleLoginOverlay.classList.add("hidden");
     loginErrorMsg.classList.add("hidden");
 

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-mood="study" data-theme="study" data-locked="true" data-lock-state="locked">
+<html lang="en" data-mood="study" data-theme="study">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -42,9 +42,9 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
                 <span>Settings</span>
               </button>
-              <button type="button" class="top-menu-item" id="btnHeaderLock" role="menuitem" data-tip="headerLock" aria-label="Lock or Logout">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                <span>Lock</span>
+              <button type="button" class="top-menu-item" id="btnHeaderLock" role="menuitem" data-tip="headerLock" aria-label="Sign Out">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                <span>Sign Out</span>
               </button>
             </div>
           </div>
@@ -428,44 +428,9 @@
         <span class="modal-tab-caption" id="modalTabCaption">Personal Memories</span>
       </div>
 
-      <!-- Tab 1: Warm Paragraph Memories (Protected by Unified Password + Face ID Lock Card) -->
+      <!-- Tab 1: Warm Paragraph Memories (Unlocked Directly on Login) -->
       <div class="modal-tab-body" id="tabBodyMemories">
-        <div class="memory-lock-card" id="memoryLockCard">
-          <div class="lock-badge" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          </div>
-          <h4 class="lock-title" style="font-size: 18px;">Memory Vault Locked</h4>
-          <p class="lock-subtitle">Verify with Face ID or your Vani Password to read, edit, or export private memories.</p>
-          <div class="lock-error hidden" id="memLockError"></div>
-
-          <div id="memFaceRingBox" class="face-ring-box hidden">
-            <div class="face-scan-ring scanning" id="memFaceRing">
-              <video id="memFaceVideo" autoplay muted playsinline></video>
-            </div>
-            <div class="face-scan-status" id="memFaceStatus">Looking for Simran...</div>
-            <button type="button" class="lock-link-btn hidden" id="btnMemFaceRetry">Retry Face Scan</button>
-          </div>
-
-          <div class="sec-form-stack">
-            <div class="lock-input-wrap">
-              <input type="password" id="memLockPassword" class="msg-input" placeholder="Enter Vani Password to unlock memories..." autocomplete="current-password" />
-              <button type="button" class="eye-toggle-btn" id="btnMemLockEye" aria-label="Show or hide password">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-              </button>
-            </div>
-            <button type="button" class="lock-btn-primary" id="btnMemLockUnlock">Unlock Memories</button>
-            <button type="button" class="lock-link-btn" id="btnMemLockForgot">Forgot Password?</button>
-          </div>
-        </div>
-
-        <div id="memoryUnlockedContent" class="memory-unlocked-wrap hidden">
-          <div class="sec-btn-row" style="justify-content: space-between; align-items: center; margin-bottom: 10px;">
-            <span class="sec-feedback" style="margin: 0;">Private Memories Unlocked</span>
-            <button type="button" class="lock-btn-secondary" id="btnLockMemory" data-tip="lockMemory">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              <span>Lock Memory</span>
-            </button>
-          </div>
+        <div id="memoryUnlockedContent" class="memory-unlocked-wrap">
 
           <div class="memory-card">
             <h4>What We Talked About Recently</h4>
@@ -598,36 +563,29 @@
     </div>
   </div>
 
-  <!-- Crimson Security Startup Lock Screen Overlay -->
+  <!-- Clean Liquid Glass Account Login Overlay (Zero Lock Screen) -->
   <div class="lock-overlay" id="vaniLockOverlay" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
     <div class="lock-card">
       <div class="lock-badge" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
       </div>
-      <h2 class="lock-title" id="lockTitle">VANI - Private Access</h2>
-      <p class="lock-subtitle" id="lockSubtitle">Enter your password to unlock Vani.</p>
+      <h2 class="lock-title" id="lockTitle">VANI — Account Login</h2>
+      <p class="lock-subtitle" id="lockSubtitle">Sign in or set up your account password to enter Vani.</p>
       <div class="lock-error hidden" id="lockErrorMsg"></div>
 
-      <!-- Unlock View -->
+      <!-- Sign In View -->
       <div id="lockUnlockView" class="sec-form-stack">
-        <div id="lockFaceRingBox" class="face-ring-box hidden">
-          <div class="face-scan-ring scanning" id="lockFaceRing">
-            <video id="lockFaceVideo" autoplay muted playsinline></video>
-          </div>
-          <div class="face-scan-status" id="lockFaceStatus">Looking for Simran...</div>
-          <button type="button" class="lock-link-btn hidden" id="btnLockFaceRetry">Retry Face Scan</button>
-        </div>
         <div class="lock-input-wrap">
-          <input type="password" id="lockPasswordInput" class="msg-input" placeholder="Enter Vani Password..." autocomplete="current-password" />
+          <input type="password" id="lockPasswordInput" class="msg-input" placeholder="Enter your password..." autocomplete="current-password" />
           <button type="button" class="eye-toggle-btn" id="btnLockEye" aria-label="Show or hide password">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
-        <button type="button" class="lock-btn-primary" id="btnLockUnlock">Unlock Vani</button>
+        <button type="button" class="lock-btn-primary" id="btnLockUnlock">Sign In</button>
         <button type="button" class="lock-link-btn" id="btnLockForgot">Forgot Password?</button>
       </div>
 
-      <!-- First-Time Setup View -->
+      <!-- First-Time Password Setup View -->
       <div id="lockSetupView" class="sec-form-stack hidden">
         <div class="lock-input-wrap">
           <input type="password" id="setupPassInput" class="msg-input" placeholder="Create Password (min 8 characters)" autocomplete="new-password" />
@@ -638,7 +596,7 @@
         <input type="password" id="setupConfirmInput" class="msg-input" placeholder="Confirm Password" autocomplete="new-password" />
         <input type="text" id="setupSecQInput" class="msg-input" placeholder="Optional Security Question (Recovery Way 1)" />
         <input type="password" id="setupSecAInput" class="msg-input" placeholder="Optional Security Answer (min 2 chars)" />
-        <button type="button" class="lock-btn-primary" id="btnLockSetup">Set Password &amp; Unlock</button>
+        <button type="button" class="lock-btn-primary" id="btnLockSetup">Create Password &amp; Sign In</button>
       </div>
 
       <!-- One-Time Recovery Code Display After Setup / Reset -->

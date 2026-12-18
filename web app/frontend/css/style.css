@@ -200,20 +200,6 @@ html[data-mood="partner"] {
   --stage-bg: #FCE7F3;
 }
 
-/* =========================================================================
-   3. Security Lock Theme (Crimson Red: Main Lock, Memory Lock, Recovery)
-   ========================================================================= */
-html[data-locked="true"] {
-  --bg-base: #FFF5F5;
-  --bg-tint: #FEE2E2;
-  --border-color: #FCA5A5;
-  --border-focus: #EF4444;
-  --accent-primary: #DC2626;
-  --accent-secondary: #B91C1C;
-  --accent-soft: rgba(220, 38, 38, 0.14);
-  --glow-color: rgba(239, 68, 68, 0.32);
-}
-
 /* Smooth 4000ms CSS @property Color Morph when switching Study <-> Partner */
 html[data-morphing="true"] {
   transition:
@@ -278,29 +264,7 @@ html[data-morphing="true"] .memory-card {
   transition: none;
 }
 
-/* Smooth 850ms Unlock Transition on Theme Properties */
-html[data-unlocking="true"] {
-  transition:
-    --bg-base 850ms cubic-bezier(0.16, 1, 0.3, 1),
-    --bg-tint 850ms cubic-bezier(0.16, 1, 0.3, 1),
-    --border-color 850ms cubic-bezier(0.16, 1, 0.3, 1),
-    --border-focus 850ms cubic-bezier(0.16, 1, 0.3, 1),
-    --accent-primary 850ms cubic-bezier(0.16, 1, 0.3, 1),
-    --accent-secondary 850ms cubic-bezier(0.16, 1, 0.3, 1),
-    --glow-color 850ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.lock-overlay,
-.memory-lock-card {
-  --lock-bg: #FFF5F5;
-  --lock-surface: #FFFFFF;
-  --lock-accent: #DC2626;
-  --lock-accent-hover: #B91C1C;
-  --lock-border: #FCA5A5;
-  --lock-glow: #EF4444;
-  --lock-text: #450A0A;
-  --lock-muted: #7F1D1D;
-}
+  --font-bubble: "Fredoka", "Bubblegum Sans", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 
 * {
   box-sizing: border-box;
@@ -1626,9 +1590,9 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
 }
 
 /* =========================================================================
-   Security Lock Screen, Memory Lock Card & Password Recovery (Crimson Red)
+   Public Liquid Glass Login & Registration Gate (Zero Lock Theme)
    ========================================================================= */
-.lock-overlay {
+.auth-overlay {
   position: fixed;
   inset: 0;
   z-index: 9999;
@@ -1636,85 +1600,25 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   align-items: center;
   justify-content: center;
   padding: 18px;
-  background: radial-gradient(circle at 22% 20%, rgba(254, 202, 202, 0.55) 0%, transparent 50%),
-    linear-gradient(135deg, rgba(255, 245, 245, 0.92), rgba(254, 226, 226, 0.88));
+  background: radial-gradient(circle at 22% 20%, var(--bloom-c1) 0%, transparent 50%),
+    radial-gradient(circle at 84% 22%, var(--bloom-c2) 0%, transparent 52%),
+    linear-gradient(135deg, var(--canvas-c1) 0%, var(--canvas-c2) 48%, var(--canvas-c3) 100%);
   backdrop-filter: blur(22px) saturate(180%);
   -webkit-backdrop-filter: blur(22px) saturate(180%);
-  opacity: 1;
-  transition:
-    opacity 650ms cubic-bezier(0.16, 1, 0.3, 1),
-    backdrop-filter 650ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.lock-card {
+.auth-card {
   width: min(440px, 100%);
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.84), rgba(254, 242, 242, 0.60));
+  background: var(--lg-card-fill);
   backdrop-filter: blur(22px) saturate(180%);
   -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1.5px solid rgba(252, 165, 165, 0.78);
-  border-radius: 16px;
+  border: 1px solid var(--glass-rim);
+  border-radius: 18px;
   padding: 26px 24px;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.92), inset 0 -1px 2px rgba(255, 255, 255, 0.25), 0 16px 40px -8px rgba(220, 38, 38, 0.14);
+  box-shadow: var(--lg-shadow-card), 0 18px 42px -10px var(--glass-shadow);
   text-align: center;
   font-family: var(--font-bubble);
-  color: var(--lock-text);
-  transform: scale(1);
-  opacity: 1;
-  transition:
-    transform 650ms cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 650ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.lock-overlay.is-unlocking {
-  opacity: 0;
-  backdrop-filter: blur(0px);
-  pointer-events: none;
-  transition:
-    opacity 850ms cubic-bezier(0.16, 1, 0.3, 1),
-    backdrop-filter 850ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.lock-overlay.is-unlocking .lock-card {
-  transform: scale(1.04);
-  opacity: 0;
-  transition:
-    transform 850ms cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 850ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.lock-overlay.is-locking-enter {
-  opacity: 0;
-  backdrop-filter: blur(0px);
-}
-
-.lock-overlay.is-locking-enter .lock-card {
-  transform: scale(0.97);
-  opacity: 0;
-}
-
-.memory-lock-card {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.84), rgba(254, 242, 242, 0.60));
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1.5px solid rgba(252, 165, 165, 0.78);
-  border-radius: 16px;
-  padding: 22px 20px;
-  max-width: 420px;
-  margin: 10px auto;
-  text-align: center;
-  color: var(--lock-text);
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.92), inset 0 -1px 2px rgba(255, 255, 255, 0.25), 0 12px 32px -6px rgba(220, 38, 38, 0.12);
-  transform: scale(1);
-  opacity: 1;
-  transition:
-    transform 850ms cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 850ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.memory-lock-card.is-unlocking {
-  transform: scale(1.04);
-  opacity: 0;
-  pointer-events: none;
+  color: var(--text-main);
 }
 
 /* =========================================================================
@@ -1758,43 +1662,45 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   }
 }
 
-.lock-badge {
+.auth-badge {
   width: 52px;
   height: 52px;
   margin: 0 auto 10px;
   border-radius: 14px;
-  background: var(--lock-bg);
-  border: 1.5px solid var(--lock-border);
-  color: var(--lock-accent);
+  background: var(--lg-accent-fill);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  color: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 8px 22px -6px var(--accent-glow);
 }
 
-.lock-badge svg {
+.auth-badge svg {
   width: 24px;
   height: 24px;
 }
 
-.lock-title {
+.auth-title {
   margin: 0 0 6px;
-  color: var(--lock-accent);
+  color: var(--text-accent);
   font-size: 22px;
+  font-family: "Fredoka", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
 }
 
-.lock-subtitle {
+.auth-subtitle {
   margin: 0 0 14px;
-  color: var(--lock-muted);
+  color: var(--text-muted);
   font-size: 13.5px;
   line-height: 1.45;
 }
 
-.lock-error {
+.auth-error {
   margin-bottom: 12px;
   padding: 9px 12px;
   border-radius: 12px;
   background: #FEF2F2;
-  border: 1px solid #EF4444;
+  border: 1px solid #FCA5A5;
   color: #991B1B;
   font-size: 13px;
 }
@@ -1806,34 +1712,15 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   text-align: left;
 }
 
-.lock-input-wrap {
+.auth-input-wrap {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-.lock-input-wrap .msg-input {
+.auth-input-wrap .msg-input {
   width: 100%;
   padding-right: 42px;
-}
-
-.lock-card .msg-input,
-.memory-lock-card .msg-input {
-  background: #FFFFFF;
-  color: #450A0A;
-  border-color: #FCA5A5;
-}
-
-.lock-card .msg-input::placeholder,
-.memory-lock-card .msg-input::placeholder {
-  color: #991B1B;
-  opacity: 0.6;
-}
-
-.lock-card .msg-input:focus,
-.memory-lock-card .msg-input:focus {
-  border-color: #EF4444;
-  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
 }
 
 .eye-toggle-btn {
@@ -1851,17 +1738,12 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   line-height: 1;
 }
 
-.lock-card .eye-toggle-btn,
-.memory-lock-card .eye-toggle-btn {
-  color: #DC2626;
-}
-
 .eye-toggle-btn svg {
   width: 18px;
   height: 18px;
 }
 
-.lock-btn-primary {
+.auth-btn-primary {
   border: none;
   background: var(--lg-accent-fill);
   backdrop-filter: blur(22px) saturate(180%);
@@ -1880,31 +1762,18 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   transition: background 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms ease;
 }
 
-.lock-btn-primary:hover {
+.auth-btn-primary:hover {
   background: var(--lg-accent-fill);
   filter: brightness(1.06);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.90), var(--lg-shadow-btn-hover);
 }
 
-.lock-btn-primary:active {
+.auth-btn-primary:active {
   filter: brightness(0.96);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.50), var(--lg-shadow-btn-active);
 }
 
-.lock-card .lock-btn-primary,
-.memory-lock-card .lock-btn-primary {
-  border: none;
-  background: linear-gradient(135deg, #EF4444, #DC2626);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.75), inset 0 -1px 2px rgba(255, 255, 255, 0.25), 0 8px 24px -6px rgba(220, 38, 38, 0.26);
-}
-
-.lock-card .lock-btn-primary:hover,
-.memory-lock-card .lock-btn-primary:hover {
-  background: linear-gradient(135deg, #DC2626, #B91C1C);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.90), inset 0 1px 1.5px rgba(255, 255, 255, 0.95), 0 10px 26px -6px rgba(220, 38, 38, 0.34);
-}
-
-.lock-btn-secondary {
+.auth-btn-secondary {
   border: none;
   background: var(--lg-btn-fill);
   backdrop-filter: blur(22px) saturate(180%);
@@ -1923,22 +1792,22 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   transition: background 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.lock-btn-secondary:hover {
+.auth-btn-secondary:hover {
   background: var(--lg-btn-hover-fill);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.95), var(--lg-shadow-btn-hover);
 }
 
-.lock-btn-secondary:active {
+.auth-btn-secondary:active {
   box-shadow: inset 0 0 0 1px var(--glass-rim), var(--lg-shadow-btn-active);
 }
 
-.lock-btn-secondary svg,
-.lock-btn-primary svg {
+.auth-btn-secondary svg,
+.auth-btn-primary svg {
   width: 16px;
   height: 16px;
 }
 
-.lock-link-btn {
+.auth-link-btn {
   background: transparent;
   border: none;
   border-radius: 16px;
@@ -1949,11 +1818,6 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   cursor: pointer;
   align-self: center;
   padding: 4px 8px;
-}
-
-.lock-card .lock-link-btn,
-.memory-lock-card .lock-link-btn {
-  color: #DC2626;
 }
 
 .sec-btn-row {
@@ -1968,183 +1832,10 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   margin-bottom: 10px;
 }
 
-.recovery-banner {
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--bg-tint);
-  border: 1.5px dashed var(--border-focus);
-  color: var(--text-accent);
-  font-family: Consolas, monospace;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 2px;
-  text-align: center;
-  margin-bottom: 10px;
-}
-
-.lock-card .recovery-banner {
-  background: #FFF5F5;
-  border-color: #EF4444;
-  color: #7F1D1D;
-}
-
-/* =========================================================================
-   Offline Face ID Camera Ring (Crimson on Lock Screens, Theme-Matched in Enroll)
-   ========================================================================= */
-.face-ring-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.face-scan-ring {
-  width: 136px;
-  height: 136px;
-  border-radius: 50%;
-  padding: 4px;
-  background: linear-gradient(135deg, var(--border-focus), var(--accent), var(--accent-hover));
-  box-shadow: 0 0 24px var(--accent-glow);
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: box-shadow 0.25s ease, transform 0.25s ease;
-}
-
-.lock-card .face-scan-ring,
-.memory-lock-card .face-scan-ring {
-  background: linear-gradient(135deg, #FCA5A5, #EF4444, #DC2626);
-  box-shadow: 0 0 24px rgba(239, 68, 68, 0.42);
-}
-
-.face-scan-ring.scanning {
-  animation: faceRingPulse 1.6s ease-in-out infinite;
-}
-
-.lock-card .face-scan-ring.scanning,
-.memory-lock-card .face-scan-ring.scanning {
-  animation: crimsonRingPulse 1.6s ease-in-out infinite;
-}
-
-.face-scan-ring.verified {
-  background: linear-gradient(135deg, #34D399, #10B981) !important;
-  box-shadow: 0 0 28px rgba(16, 185, 129, 0.55) !important;
-  animation: none !important;
-}
-
-.face-scan-ring.warning {
-  background: linear-gradient(135deg, #F59E0B, #EA580C) !important;
-  box-shadow: 0 0 18px rgba(245, 158, 11, 0.45) !important;
-  animation: none !important;
-}
-
-.face-scan-ring video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  border-radius: 50%;
-  background: #0F172A;
-  transform: scaleX(-1);
-}
-
-.face-scan-status {
-  font-size: 13px;
-  color: var(--text-accent);
-  text-align: center;
-  line-height: 1.35;
-}
-
-.lock-card .face-scan-status,
-.memory-lock-card .face-scan-status {
-  color: #7F1D1D;
-}
-
-.face-enroll-card {
-  width: min(440px, 95vw);
-}
-
-@keyframes faceRingPulse {
-  0%, 100% { box-shadow: 0 0 16px var(--accent-soft); transform: scale(1); }
-  50% { box-shadow: 0 0 28px var(--accent-glow); transform: scale(1.02); }
-}
-
-@keyframes crimsonRingPulse {
-  0%, 100% { box-shadow: 0 0 16px rgba(239, 68, 68, 0.35); transform: scale(1); }
-  50% { box-shadow: 0 0 30px rgba(220, 38, 38, 0.72); transform: scale(1.02); }
-}
-
 .memory-unlocked-wrap {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-/* =========================================================================
-   Two Offline Recovery Ways UI (Crimson Red Security Theme)
-   ========================================================================= */
-.recovery-method-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.recovery-method-pill {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 9px 10px;
-  border-radius: calc(var(--btn-radius-lg, 14px) * 1.3);
-  border: none;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.88), rgba(254, 242, 242, 0.62));
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  color: #450A0A;
-  cursor: pointer;
-  font-family: var(--font-bubble);
-  font-size: 13.5px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.92), 0 6px 18px -4px rgba(220, 38, 38, 0.12);
-  transition: background 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.recovery-method-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-}
-
-.recovery-method-title svg {
-  width: 15px;
-  height: 15px;
-}
-
-.recovery-method-pill small {
-  font-size: 11px;
-  color: #7F1D1D;
-  word-break: break-word;
-}
-
-.recovery-method-pill.active {
-  background: #FEE2E2;
-  color: #B91C1C;
-  box-shadow: 0 0 14px rgba(220, 38, 38, 0.25);
-}
-
-.recovery-method-pill.active small {
-  color: #DC2626;
-}
-
-.lock-notice-info {
-  padding: 8px 11px;
-  border-radius: 12px;
-  background: #FFF5F5;
-  border: 1px solid #FCA5A5;
-  color: #7F1D1D;
-  font-size: 12.5px;
-  line-height: 1.4;
 }
 
 
@@ -2542,27 +2233,27 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   appearance: none;
   border: none;
   border-radius: calc(var(--btn-radius, 12px) * 1.3);
-  background: rgba(255, 255, 255, 0.72);
-  color: #7F1D1D;
+  background: var(--lg-btn-fill);
+  color: var(--text-accent);
   font-family: var(--font-bubble);
   font-size: 13.5px;
   font-weight: 600;
   padding: 8px 10px;
   cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgba(252, 165, 165, 0.65);
+  box-shadow: inset 0 0 0 1px var(--glass-rim);
   transition: background 180ms ease, color 180ms ease;
 }
 .auth-mode-tab.active {
-  background: linear-gradient(135deg, #EF4444, #DC2626);
+  background: var(--lg-accent-fill);
   color: #FFFFFF;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
 }
 .auth-or-divider {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 14px 0 6px;
-  color: #7F1D1D;
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
@@ -2572,5 +2263,5 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   content: "";
   flex: 1;
   height: 1px;
-  background: rgba(252, 165, 165, 0.65);
+  background: rgba(15, 23, 42, 0.14);
 }

@@ -2934,111 +2934,7 @@
   }
 
   async function startMemoryFaceScan() {
-    const ringBox = $("memFaceRingBox");
-    const ringEl = $("memFaceRing");
-    const statusEl = $("memFaceStatus");
-    const vid = $("memFaceVideo");
-    const retryBtn = $("btnMemFaceRetry");
-    if (!ringBox || !vid || !latestAuthStatus.hasFaceId || memorySessionToken || !isSessionUnlocked) return;
-
-    stopMemoryFaceScan();
-    memFaceScanCancelled = false;
-    ringBox.classList.remove("hidden");
-    if (retryBtn) retryBtn.classList.add("hidden");
-    if (ringEl) {
-      ringEl.classList.remove("verified", "warning");
-      ringEl.classList.add("scanning");
-    }
-    if (statusEl) statusEl.textContent = "Looking for Simran...";
-
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error("Webcam unavailable");
-      }
-      memFaceStream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 480 }, height: { ideal: 360 }, facingMode: "user" },
-        audio: false,
-      });
-      if (memFaceScanCancelled) {
-        stopMemoryFaceScan();
-        return;
-      }
-      vid.srcObject = memFaceStream;
-      await vid.play().catch(() => {});
-
-      const faceapi = await ensureFaceApiModelsLoaded();
-      if (memFaceScanCancelled) {
-        stopMemoryFaceScan();
-        return;
-      }
-
-      const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 });
-      const started = Date.now();
-      let mismatchCount = 0;
-
-      while (!memFaceScanCancelled && Date.now() - started < 12000 && mismatchCount < 3) {
-        const det = await faceapi
-          .detectSingleFace(vid, opts)
-          .withFaceLandmarks(true)
-          .withFaceDescriptor();
-        if (memFaceScanCancelled) break;
-
-        if (det && det.descriptor && det.descriptor.length === 128) {
-          if (statusEl) statusEl.textContent = "Verifying Simran...";
-          const res = await authFetch("/api/memories/unlock", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ descriptor: Array.from(det.descriptor) }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (res.ok && data.ok && data.memoryToken) {
-            stopMemoryFaceScan();
-            if (ringEl) {
-              ringEl.classList.remove("scanning", "warning");
-              ringEl.classList.add("verified");
-            }
-            if (statusEl) statusEl.textContent = "Face Verified";
-            setTimeout(() => applyUnlockedMemoryToken(data.memoryToken, data.status), 250);
-            return;
-          }
-          if (res.status === 429 || data.lockedOut) {
-            stopMemoryFaceScan();
-            if (ringEl) {
-              ringEl.classList.remove("scanning");
-              ringEl.classList.add("warning");
-            }
-            if (statusEl) statusEl.textContent = "Low light: use password below";
-            setMemLockError(data.error || "Too many failed attempts.");
-            if (retryBtn) retryBtn.classList.remove("hidden");
-            return;
-          }
-          mismatchCount += 1;
-          await new Promise((r) => setTimeout(r, 900));
-        } else {
-          await new Promise((r) => setTimeout(r, 350));
-        }
-      }
-
-      if (!memFaceScanCancelled) {
-        stopMemoryFaceScan();
-        if (ringEl) {
-          ringEl.classList.remove("scanning");
-          ringEl.classList.add("warning");
-        }
-        if (statusEl) statusEl.textContent = "Low light: use password below";
-        if (retryBtn) retryBtn.classList.remove("hidden");
-      }
-    } catch {
-      if (!memFaceScanCancelled) {
-        stopMemoryFaceScan();
-        if (ringEl) {
-          ringEl.classList.remove("scanning");
-          ringEl.classList.add("warning");
-        }
-        if (statusEl) statusEl.textContent = "Low light: use password below";
-        if (retryBtn) retryBtn.classList.remove("hidden");
-      }
-    }
+    return;
   }
 
   async function submitMemoryPasswordUnlock() {
@@ -3234,12 +3130,7 @@
         ? "Password & Security"
         : "System & Controls";
     if (isMem) {
-      if (!memorySessionToken) {
-        lockMemorySection("", { notifyBackend: false });
-        if (latestAuthStatus.hasFaceId) startMemoryFaceScan();
-      } else {
-        refreshMemoriesTab();
-      }
+      refreshMemoriesTab();
     } else {
       stopMemoryFaceScan();
       if (isSec) refreshSecurityTab();
@@ -3250,7 +3141,6 @@
 
   btnSettings.addEventListener("click", () => {
     settingsModal.classList.remove("hidden");
-    lockMemorySection("", { notifyBackend: true });
     switchSettingsTab("memories");
   });
   tabBtnMemories.addEventListener("click", () => switchSettingsTab("memories"));
@@ -3383,124 +3273,7 @@
   }
 
   async function startLockFaceScan() {
-    const ringBox = $("lockFaceRingBox");
-    const ringEl = $("lockFaceRing");
-    const statusEl = $("lockFaceStatus");
-    const vid = $("lockFaceVideo");
-    const retryBtn = $("btnLockFaceRetry");
-    if (!ringBox || !vid || !latestAuthStatus.hasFaceId || isSessionUnlocked) return;
-
-    stopLockFaceScan();
-    lockFaceScanCancelled = false;
-    lockFaceScanRunning = true;
-
-    ringBox.classList.remove("hidden");
-    if (retryBtn) retryBtn.classList.add("hidden");
-    if (ringEl) {
-      ringEl.classList.remove("verified", "warning");
-      ringEl.classList.add("scanning");
-    }
-    statusEl.textContent = "Looking for Simran...";
-
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error("Webcam unavailable");
-      }
-      lockFaceStream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 480 }, height: { ideal: 360 }, facingMode: "user" },
-        audio: false,
-      });
-      if (lockFaceScanCancelled) {
-        stopLockFaceScan();
-        return;
-      }
-      vid.srcObject = lockFaceStream;
-      await vid.play().catch(() => {});
-
-      const faceapi = await ensureFaceApiModelsLoaded();
-      if (lockFaceScanCancelled) {
-        stopLockFaceScan();
-        return;
-      }
-
-      const opts = new faceapi.TinyFaceDetectorOptions({
-        inputSize: 224,
-        scoreThreshold: 0.45,
-      });
-      const started = Date.now();
-      let mismatchCount = 0;
-
-      while (!lockFaceScanCancelled && Date.now() - started < 12000 && mismatchCount < 3) {
-        const det = await faceapi
-          .detectSingleFace(vid, opts)
-          .withFaceLandmarks(true)
-          .withFaceDescriptor();
-
-        if (lockFaceScanCancelled) break;
-
-        if (det && det.descriptor && det.descriptor.length === 128) {
-          statusEl.textContent = "Verifying Simran...";
-          const res = await fetch("/api/auth/face-login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ descriptor: Array.from(det.descriptor) }),
-          });
-          const data = await res.json().catch(() => ({}));
-
-          if (res.ok && data.ok && data.token) {
-            stopLockFaceScan();
-            if (ringEl) {
-              ringEl.classList.remove("scanning", "warning");
-              ringEl.classList.add("verified");
-            }
-            statusEl.textContent = "Face Verified";
-            authSessionToken = data.token;
-            latestAuthStatus = data.status || latestAuthStatus;
-            isSessionUnlocked = true;
-            setTimeout(() => {
-              unlockOverlaySmooth();
-            }, 350);
-            return;
-          }
-
-          if (res.status === 429 || data.lockedOut) {
-            stopLockFaceScan();
-            if (ringEl) {
-              ringEl.classList.remove("scanning");
-              ringEl.classList.add("warning");
-            }
-            statusEl.textContent = "Low light: use password below";
-            setLockError(data.error || "Too many failed attempts.");
-            if (retryBtn) retryBtn.classList.remove("hidden");
-            return;
-          }
-          mismatchCount += 1;
-          await new Promise((r) => setTimeout(r, 900));
-        } else {
-          await new Promise((r) => setTimeout(r, 350));
-        }
-      }
-
-      if (!lockFaceScanCancelled) {
-        stopLockFaceScan();
-        if (ringEl) {
-          ringEl.classList.remove("scanning");
-          ringEl.classList.add("warning");
-        }
-        statusEl.textContent = "Low light: use password below";
-        if (retryBtn) retryBtn.classList.remove("hidden");
-      }
-    } catch {
-      if (!lockFaceScanCancelled) {
-        stopLockFaceScan();
-        if (ringEl) {
-          ringEl.classList.remove("scanning");
-          ringEl.classList.add("warning");
-        }
-        statusEl.textContent = "Low light: use password below";
-        if (retryBtn) retryBtn.classList.remove("hidden");
-      }
-    }
+    return;
   }
 
   if ($("btnLockFaceRetry")) {
@@ -3763,7 +3536,7 @@
     isSessionUnlocked = false;
     closeModal("settingsModal");
     closeModal("quickAppsModal");
-    showLockScreen("unlock", "Vani locked cleanly. Enter password to continue.");
+    showLockScreen("unlock", "Signed out cleanly. Sign in to continue.");
   }
 
   if ($("btnSecLockNow")) {
@@ -3787,26 +3560,10 @@
   function syncThemeAttributes() {
     const rootEl = document.documentElement;
     const mood = currentMood === "partner" ? "partner" : "study";
-    const mainLocked = Boolean(
-      vaniLockOverlay &&
-        !vaniLockOverlay.classList.contains("hidden") &&
-        !vaniLockOverlay.classList.contains("is-unlocking")
-    );
-    const lockCard = $("memoryLockCard");
-    const memLocked = Boolean(
-      settingsModal &&
-        !settingsModal.classList.contains("hidden") &&
-        tabBodyMemories &&
-        !tabBodyMemories.classList.contains("hidden") &&
-        lockCard &&
-        !lockCard.classList.contains("hidden") &&
-        !lockCard.classList.contains("is-unlocking")
-    );
-    const anyLocked = mainLocked || memLocked;
     rootEl.dataset.mood = mood;
-    rootEl.dataset.locked = anyLocked ? "true" : "false";
-    rootEl.dataset.lockState = mainLocked ? "locked" : memLocked ? "memory-locked" : "unlocked";
-    rootEl.dataset.theme = anyLocked ? "crimson" : mood;
+    rootEl.dataset.locked = "false";
+    rootEl.dataset.lockState = "unlocked";
+    rootEl.dataset.theme = mood;
     if (thinkingBar) {
       thinkingBar.dataset.indicator = mood === "partner" ? "heart" : "book";
     }
@@ -3906,7 +3663,7 @@
     }
 
     if (mode === "setup") {
-      lockSubtitle.textContent = "Create your private Vani password (min 8 chars, spaces & Unicode supported).";
+      lockSubtitle.textContent = "Create your account password (min 8 chars, spaces & Unicode supported).";
       $("setupPassInput")?.focus();
     } else if (mode === "recover") {
       const hasSQ = Boolean(latestAuthStatus.hasSecurityQuestion && latestAuthStatus.securityQuestion);
@@ -3917,7 +3674,7 @@
       if (qLabel) {
         qLabel.textContent = hasSQ
           ? `Security Question: ${latestAuthStatus.securityQuestion}`
-          : "No Security Question is configured for this account. Switch to Recovery Code or set one in Settings after unlocking.";
+          : "No Security Question is configured for this account. Switch to Recovery Code or set one in Settings after signing in.";
       }
       if (ansInp) {
         ansInp.disabled = !hasSQ;
@@ -3926,15 +3683,23 @@
     } else if (mode === "recovery_created") {
       lockSubtitle.textContent = "Password saved! Keep this one-time Recovery Code safe before continuing.";
     } else {
-      lockSubtitle.textContent = latestAuthStatus.hasFaceId
-        ? "Scan your face or enter your password to unlock Vani's AI sanctuary."
-        : "Enter your password to unlock Vani's AI sanctuary.";
+      lockSubtitle.textContent = "Enter your password to sign in to Vani.";
       $("lockPasswordInput")?.focus();
-      if (latestAuthStatus.hasFaceId && !latestAuthStatus.lockedOut) {
-        startLockFaceScan();
-      }
     }
     syncThemeAttributes();
+  }
+
+  async function autoFetchMemorySession(password) {
+    if (!authSessionToken || !password) return;
+    try {
+      const r = await authFetch("/api/memories/unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.memoryToken) memorySessionToken = d.memoryToken;
+    } catch {}
   }
 
   async function submitUnlock() {
@@ -3959,6 +3724,7 @@
     authSessionToken = data.token;
     latestAuthStatus = data.status || latestAuthStatus;
     isSessionUnlocked = true;
+    await autoFetchMemorySession(password);
     unlockOverlaySmooth();
   }
 
@@ -3987,6 +3753,7 @@
     authSessionToken = data.token;
     latestAuthStatus = data.status || latestAuthStatus;
     isSessionUnlocked = true;
+    await autoFetchMemorySession(password);
     $("setupPassInput").value = "";
     $("setupConfirmInput").value = "";
     $("setupSecAInput").value = "";
