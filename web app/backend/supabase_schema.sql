@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS public.users (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 ALTER TABLE public.users
+  ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS email TEXT;
 ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS name TEXT DEFAULT '';

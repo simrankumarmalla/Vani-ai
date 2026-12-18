@@ -5,6 +5,7 @@ const VALID_MEMORY_CATEGORIES = new Set(["goal", "preference", "habit", "fact", 
 const VALID_GOAL_DOMAINS = new Set(["study", "career", "fitness", "finance", "productivity"]);
 const VALID_SUGGESTION_STATUS = new Set(["pending", "accepted", "dismissed"]);
 const VALID_USERS_COLUMNS = new Set([
+  "id",
   "email",
   "name",
   "password_hash",
@@ -292,7 +293,19 @@ class CloudMemoryStore {
         throw err;
       }
 
-      const err = new Error("Could not save data to the database. Please try again.");
+      let safeClientMsg = "Could not save data to the database. Please try again.";
+      if (pgCode === "PGRST205" || pgCode === "42P01") {
+        safeClientMsg = `Database schema error (${pgCode}): table '${table}' is missing. Please run supabase_schema.sql in Supabase SQL Editor.`;
+      } else if (pgCode === "PGRST204" && missingColumn) {
+        safeClientMsg = `Database schema error (PGRST204): column '${missingColumn}' is missing on '${table}'. Please run supabase_schema.sql in Supabase SQL Editor.`;
+      } else if (pgCode === "23502") {
+        const nnCol = pgMessage.match(/null value in column "([^"]+)"/i)?.[1] || "unknown";
+        safeClientMsg = `Database constraint error (23502): column '${nnCol}' on '${table}' cannot be null. Please run supabase_schema.sql in Supabase SQL Editor.`;
+      } else if (pgCode === "42703") {
+        safeClientMsg = `Database schema error (42703) on '${table}'. Please run supabase_schema.sql in Supabase SQL Editor.`;
+      }
+
+      const err = new Error(safeClientMsg);
       err.statusCode = res.status >= 500 ? 502 : 400;
       err.pgCode = pgCode;
       err.pgMessage = pgMessage;
@@ -319,7 +332,7 @@ class CloudMemoryStore {
 
   async _writeUsersSafely(query = "", { method = "POST", body = {}, prefer = "", emailFallback = "" } = {}) {
     const payload = this._sanitizeUsersPayload(body);
-    for (let attempt = 0; attempt < 8; attempt += 1) {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
       try {
         return await this._rest("users", query, { method, body: payload, prefer });
       } catch (err) {
@@ -329,14 +342,33 @@ class CloudMemoryStore {
           delete payload[missingCol];
           continue;
         }
-        if (
-          (err?.pgCode === "23502" || /23502|null value in column "google_sub"|not-null constraint/i.test(pgMsg)) &&
-          /google_sub/i.test(`${pgMsg} ${payload.google_sub === null ? "google_sub" : ""}`) &&
-          emailFallback &&
-          payload.google_sub === null
-        ) {
-          payload.google_sub = `email:${emailFallback}`;
-          continue;
+        const isNotNull = err?.pgCode === "23502" || /23502|not-null constraint/i.test(pgMsg);
+        if (isNotNull) {
+          const nnCol = pgMsg.match(/null value in column "([^"]+)"/i)?.[1] || "";
+          if ((nnCol === "google_sub" || (!nnCol && payload.google_sub === null)) && emailFallback && payload.google_sub === null) {
+            payload.google_sub = `email:${emailFallback}`;
+            continue;
+          }
+          if (nnCol === "id" && !payload.id) {
+            payload.id = crypto.randomUUID();
+            continue;
+          }
+          if ((nnCol === "avatar_url" || nnCol === "name") && !payload[nnCol]) {
+            payload[nnCol] = "";
+            continue;
+          }
+          if (nnCol === "password_hash" && payload.password_hash === undefined) {
+            payload.password_hash = "";
+            continue;
+          }
+          if (nnCol === "auth_provider" && !payload.auth_provider) {
+            payload.auth_provider = emailFallback ? "email" : "google";
+            continue;
+          }
+          if ((nnCol === "created_at" || nnCol === "updated_at") && !payload[nnCol]) {
+            payload[nnCol] = new Date().toISOString();
+            continue;
+          }
         }
         throw err;
       }
