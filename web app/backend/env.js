@@ -6,7 +6,7 @@ try {
   if (typeof dns.setDefaultResultOrder === "function") {
     dns.setDefaultResultOrder("ipv4first");
   }
-} catch {}
+} catch { }
 
 const BACKEND_DIR = __dirname;
 const WEB_APP_DIR = path.resolve(__dirname, "..");

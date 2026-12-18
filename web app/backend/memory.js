@@ -8,8 +8,11 @@ const VALID_USERS_COLUMNS = new Set([
   "id",
   "email",
   "name",
+  "full_name",
+  "username",
   "password_hash",
   "auth_provider",
+  "provider",
   "google_sub",
   "avatar_url",
   "reset_code_hash",
@@ -19,8 +22,11 @@ const VALID_USERS_COLUMNS = new Set([
 ]);
 const OPTIONAL_USERS_COLUMNS = new Set([
   "name",
+  "full_name",
+  "username",
   "avatar_url",
   "auth_provider",
+  "provider",
   "reset_code_hash",
   "reset_code_expires_at",
   "created_at",
@@ -353,6 +359,14 @@ class CloudMemoryStore {
             payload.id = crypto.randomUUID();
             continue;
           }
+          if (nnCol === "full_name" && !payload.full_name) {
+            payload.full_name = payload.name || (emailFallback ? emailFallback.split("@")[0] : "") || "User";
+            continue;
+          }
+          if (nnCol === "username" && !payload.username) {
+            payload.username = (emailFallback ? emailFallback.split("@")[0] : "user").replace(/[^a-zA-Z0-9_.-]/g, "") || "user";
+            continue;
+          }
           if ((nnCol === "avatar_url" || nnCol === "name") && !payload[nnCol]) {
             payload[nnCol] = "";
             continue;
@@ -361,8 +375,8 @@ class CloudMemoryStore {
             payload.password_hash = "";
             continue;
           }
-          if (nnCol === "auth_provider" && !payload.auth_provider) {
-            payload.auth_provider = emailFallback ? "email" : "google";
+          if ((nnCol === "auth_provider" || nnCol === "provider") && !payload[nnCol]) {
+            payload[nnCol] = emailFallback ? "email" : "google";
             continue;
           }
           if ((nnCol === "created_at" || nnCol === "updated_at") && !payload[nnCol]) {
@@ -387,9 +401,9 @@ class CloudMemoryStore {
     return {
       id: row.id,
       email: row.email || "",
-      name: row.name || "",
+      name: row.name || row.full_name || "",
       avatar_url: row.avatar_url || "",
-      auth_provider: row.auth_provider || derivedProvider,
+      auth_provider: row.auth_provider || row.provider || derivedProvider,
     };
   }
 
