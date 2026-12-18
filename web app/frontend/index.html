@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en" data-mood="study" data-theme="study" data-locked="true" data-lock-state="locked">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VANI — Personal Assistant Agent</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/css/style.css?v=20261218" />
+  <script src="/config.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div class="mood-wave-curtain hidden" id="moodWaveCurtain" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Top Header: Brand (left) + Top-Right Bar (Mood -> Ping -> Voice -> Synced -> Battery -> Three-Dot Menu) -->
+    <header class="top-header">
+      <div class="header-top-row">
+        <div class="brand-group">
+          <span class="status-dot" id="statusDot"></span>
+          <span class="brand-title" id="brandStatus">VANI</span>
+          <span class="panel-subtitle" id="avatarStateLabel">Online</span>
+        </div>
+
+        <div class="status-pills" id="rightStatusBar" aria-label="System Status and Controls">
+          <button type="button" class="icon-btn" id="btnMood" data-tip="mood" aria-label="Mood Switcher">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          </button>
+          <span class="pill ping-pill" id="pillPing" data-tip="pillPing">Ping -- ms</span>
+          <span class="pill" id="pillVoice" data-tip="pillVoice">Voice On</span>
+          <span class="pill" id="pillCloud" data-tip="pillCloud">Synced</span>
+          <span class="pill" id="pillBattery" data-tip="pillBattery">--%</span>
+          <div class="top-menu-wrap" id="topMenuWrap">
+            <button type="button" class="icon-btn" id="btnTopMenu" data-tip="topMenu" aria-label="More Options" aria-expanded="false" aria-haspopup="menu">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.85"/><circle cx="12" cy="12" r="1.85"/><circle cx="12" cy="19" r="1.85"/></svg>
+            </button>
+            <div class="top-menu-dropdown hidden" id="topMenuPopover" role="menu" aria-label="Workspace Menu">
+              <div class="menu-user-card hidden" id="menuUserProfile">
+                <img id="menuUserAvatar" class="menu-user-avatar" alt="User avatar" />
+                <div class="menu-user-meta">
+                  <div class="menu-user-name" id="menuUserName">Signed in</div>
+                  <div class="menu-user-email" id="menuUserEmail"></div>
+                </div>
+              </div>
+              <button type="button" class="top-menu-item" id="btnSettings" role="menuitem" data-tip="settings" aria-label="Memory Vault">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+                <span>Memory &amp; Goals</span>
+              </button>
+              <button type="button" class="top-menu-item" id="btnOpenGoalsMenu" role="menuitem" aria-label="Goals and Progress">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+                <span>Goals &amp; Plans</span>
+              </button>
+              <button type="button" class="top-menu-item" id="btnQuickApps" role="menuitem" data-tip="quickApps" aria-label="Quick Web Portals">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>
+                <span>Web Portals</span>
+              </button>
+              <button type="button" class="top-menu-item" id="btnHeaderLogout" role="menuitem" aria-label="Sign Out">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Expanded Center Column: 3D Avatar Stage + Live Transcript Card -->
+    <main class="left-panel">
+      <div class="stage-viewport" id="stageViewport">
+        <div id="threeHeartBg" class="three-bg-layer"></div>
+        <div id="ambientBgLayer" class="ambient-bg-layer" aria-hidden="true">
+          <svg width="0" height="0" style="position:absolute;overflow:hidden;pointer-events:none" aria-hidden="true">
+            <defs>
+              <linearGradient id="lovingStarHeartGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#F472B6" />
+                <stop offset="55%" stop-color="#EC4899" />
+                <stop offset="100%" stop-color="#FB7185" />
+              </linearGradient>
+            </defs>
+          </svg>
+          <div class="ambient-zone ambient-zone-left" id="ambientZoneLeft"></div>
+          <div class="ambient-zone ambient-zone-right" id="ambientZoneRight"></div>
+        </div>
+        <canvas id="avatarCanvas" class="avatar-canvas"></canvas>
+      </div>
+
+      <div class="caption-card" id="live-transcript">
+        <div class="caption-main">
+          <div class="caption-label">Live Transcript</div>
+          <div class="caption-words" id="captionWords">
+            <span class="word-upcoming">Waiting for your voice, my sweet Simran...</span>
+          </div>
+        </div>
+
+        <div class="dual-viz-bar" id="dualAudioViz" data-state="idle">
+          <div class="viz-status-row">
+            <span class="viz-state-dot" id="vizStateDot"></span>
+            <span class="viz-state-label" id="vizStateLabel">Ready for voice or text</span>
+          </div>
+          <div class="viz-controls-row">
+            <div class="viz-bars" id="dualVizBars">
+              <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
+              <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
+              <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
+            </div>
+            <button type="button" class="icon-btn compact-stop-btn" id="btnStopSpeaking" data-tip="stopSpeaking" aria-label="Pause Speaking">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Column: Proactive Agent Suggestion + Chat History + 8-Line Input Dock -->
+    <section class="right-panel" id="chatDropZone">
+      <div class="drop-overlay hidden" id="dropOverlay">
+        <div class="drop-overlay-card">Drop code, PDF, or image to share with Vani</div>
+      </div>
+
+      <div class="proactive-banner hidden" id="proactiveBanner" role="status">
+        <div class="proactive-banner-head">
+          <span class="proactive-pill" id="proactiveBannerType">Daily Plan</span>
+          <strong id="proactiveBannerTitle">Personalized Plan</strong>
+        </div>
+        <p class="proactive-banner-msg" id="proactiveBannerMsg"></p>
+        <div class="proactive-banner-actions">
+          <button type="button" class="lock-btn-primary proactive-btn" id="btnProactiveAccept">Accept Plan</button>
+          <button type="button" class="lock-btn-secondary proactive-btn" id="btnProactiveDismiss">Dismiss</button>
+        </div>
+      </div>
+
+      <div class="chat-scroll" id="chatScroll"></div>
+
+      <div class="thinking-bar hidden" id="thinkingBar" data-indicator="book">
+        <div class="vani-book-loader" id="thinkingBookLoader" aria-hidden="true">
+          <svg class="vani-book-base" viewBox="0 0 36 26" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 C14 3.5, 7 3.5, 3 5.5 V22 C7 20, 14 20, 18 22.5 C22 20, 29 20, 33 22 V5.5 C29 3.5, 22 3.5, 18 6 Z" fill="var(--bg-tint)" />
+            <line x1="18" y1="6" x2="18" y2="22.5" />
+          </svg>
+          <svg class="vani-book-leaf vani-book-leaf-1" viewBox="0 0 18 26" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M0.8 6 C4.8 3.6, 10.8 3.6, 14.8 5.6 V21.6 C10.8 19.8, 4.8 19.8, 0.8 22.2 Z" fill="var(--bg-card)" />
+            <line x1="4.2" y1="10" x2="11.2" y2="9.6" />
+            <line x1="4.2" y1="14.2" x2="11.2" y2="13.8" />
+          </svg>
+          <svg class="vani-book-leaf vani-book-leaf-2" viewBox="0 0 18 26" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M0.8 6 C4.8 3.6, 10.8 3.6, 14.8 5.6 V21.6 C10.8 19.8, 4.8 19.8, 0.8 22.2 Z" fill="var(--bg-card)" />
+            <line x1="4.2" y1="10" x2="11.2" y2="9.6" />
+            <line x1="4.2" y1="14.2" x2="11.2" y2="13.8" />
+          </svg>
+        </div>
+        <div class="vani-heart-loader" id="thinkingHeartLoader" aria-hidden="true">
+          <svg class="vani-heart-svg" viewBox="0 0 36 32" aria-hidden="true">
+            <defs>
+              <linearGradient id="lovingHeartGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FB7185" />
+                <stop offset="52%" stop-color="#EC4899" />
+                <stop offset="100%" stop-color="#F43F5E" />
+              </linearGradient>
+            </defs>
+            <path class="heart-whole-core" d="M18 28.4C17.5 28.0 4.2 19.6 4.2 11.4C4.2 6.8 7.8 3.6 12.0 3.6C14.7 3.6 17.0 5.1 18.0 7.1C19.0 5.1 21.3 3.6 24.0 3.6C28.2 3.6 31.8 6.8 31.8 11.4C31.8 19.6 18.5 28.0 18 28.4Z" />
+            <path class="heart-whole-sheen" d="M10.4 7.4C8.4 7.7 7.1 9.2 7.0 11.2" />
+          </svg>
+        </div>
+        <span class="thinking-text">VANI is thinking...</span>
+      </div>
+
+      <div class="live-voice-dock hidden" id="micPopup" data-voice-state="calibrating">
+        <div class="live-orb-wrap">
+          <div class="live-orb" id="liveVoiceOrb"></div>
+        </div>
+        <div class="live-voice-meta">
+          <div class="live-voice-title" id="micPopupStatus">Calibrating room noise...</div>
+          <div class="live-voice-sub" id="micPopupSub">Stay silent briefly so background noise stays filtered</div>
+        </div>
+        <div class="mic-wave-bars" id="micWaveBars">
+          <span class="mic-bar"></span><span class="mic-bar"></span><span class="mic-bar"></span>
+          <span class="mic-bar"></span><span class="mic-bar"></span><span class="mic-bar"></span>
+          <span class="mic-bar"></span><span class="mic-bar"></span>
+        </div>
+        <div class="live-voice-controls">
+          <button type="button" class="icon-btn mini-btn" id="btnMicPause" data-tip="micPause" aria-label="Pause or Resume Mic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+          </button>
+          <button type="button" class="icon-btn mini-btn accent" id="btnMicSendNow" data-tip="micSendNow" aria-label="Send Voice Clip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+          </button>
+          <button type="button" class="icon-btn mini-btn danger" id="btnMicCancel" data-tip="micStop" aria-label="End Live Voice">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="input-bar">
+        <div class="attach-chip hidden" id="attachChip">
+          <img id="attachThumb" class="attach-thumb hidden" alt="Attached image preview" />
+          <span id="attachChipName">Attached file</span>
+          <button type="button" class="icon-btn mini-btn" id="btnRemoveAttach" data-tip="removeAttach" aria-label="Remove Attachment">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <input type="file" id="filePicker" class="sr-only-input" accept=".txt,.md,.js,.py,.html,.css,.json,.pdf,.png,.jpg,.jpeg,.webp" />
+        <textarea
+          id="entryMsg"
+          class="msg-input msg-textarea"
+          rows="8"
+          placeholder="I am waiting for you, my sweet Simran."
+          autocomplete="off"
+        ></textarea>
+
+        <div class="input-actions-row">
+          <div class="input-actions-left">
+            <button type="button" class="icon-btn" id="btnUpload" data-tip="upload" aria-label="Upload File">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            </button>
+
+            <button type="button" class="icon-btn" id="btnVoiceToggle" data-tip="voiceToggle" aria-label="Voice Output">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+
+            <button type="button" class="icon-btn" id="btnHandsFree" data-tip="handsFree" aria-label="Live Voice Mode">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
+            </button>
+          </div>
+
+          <button type="button" class="icon-btn accent" id="btnSend" data-tip="send" aria-label="Send Message">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Cloud Web Portals Modal -->
+  <div class="modal-backdrop hidden" id="quickAppsModal">
+    <div class="modal-card compact-apps-modal">
+      <div class="modal-header">
+        <div class="modal-title-with-info">
+          <h3>Web Portals</h3>
+        </div>
+        <button type="button" class="icon-btn mini-btn" data-close="quickAppsModal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="quick-apps-sections">
+        <div class="quick-app-icon-bar">
+          <a class="quick-app-pill accent" href="https://learning.ccbp.in/" target="_blank" rel="noopener noreferrer">
+            <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+            <span class="quick-app-name">NxtWave</span>
+          </a>
+          <a class="quick-app-pill" href="https://www.youtube.com" target="_blank" rel="noopener noreferrer">
+            <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect width="20" height="14" x="2" y="5" rx="4"/><polygon points="10 9 16 12 10 15 10 9"/></svg>
+            <span class="quick-app-name">YouTube</span>
+          </a>
+          <a class="quick-app-pill" href="https://github.com/simrankumarmalla" target="_blank" rel="noopener noreferrer">
+            <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/></svg>
+            <span class="quick-app-name">GitHub</span>
+          </a>
+          <a class="quick-app-pill" href="https://mail.google.com" target="_blank" rel="noopener noreferrer">
+            <svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+            <span class="quick-app-name">Gmail</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Theme 7 Personal Assistant Agent Modal: Memory Manager + Goals & Progress + Proactive Plans -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-card large-modal">
+      <div class="modal-header">
+        <h3>Vani Personal Agent &amp; Memory Vault</h3>
+        <button type="button" class="icon-btn mini-btn" data-close="settingsModal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="modal-tabs-icons">
+        <button type="button" class="icon-btn accent" id="tabBtnMemories" aria-label="Memory Manager">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="tabBtnGoals" aria-label="Goals and Progress">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="tabBtnProactive" aria-label="Proactive Plans">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>
+        </button>
+        <span class="modal-tab-caption" id="modalTabCaption">Memory Manager</span>
+      </div>
+
+      <!-- Tab 1: View, Search, Add, Edit & Delete What Vani Remembers -->
+      <div class="modal-tab-body" id="tabBodyMemories">
+        <div class="agent-toolbar">
+          <select id="memCategoryFilter" class="msg-input agent-select" aria-label="Filter memory category">
+            <option value="">All Categories</option>
+            <option value="goal">Goals</option>
+            <option value="preference">Preferences</option>
+            <option value="habit">Habits</option>
+            <option value="fact">Facts</option>
+            <option value="progress">Progress</option>
+          </select>
+          <input type="text" id="memSearchInput" class="msg-input agent-search" placeholder="Search remembered details..." />
+        </div>
+
+        <div class="memory-add-row">
+          <select id="memAddCategory" class="msg-input agent-select-sm" aria-label="New memory category">
+            <option value="goal">Goal</option>
+            <option value="preference">Preference</option>
+            <option value="habit">Habit</option>
+            <option value="fact" selected>Fact</option>
+            <option value="progress">Progress</option>
+          </select>
+          <input type="text" id="entryNewMem" class="msg-input" placeholder="Save a goal, preference, habit, or personal detail..." />
+          <button type="button" class="icon-btn accent" id="btnSaveMem" aria-label="Save Memory">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+
+        <div id="savedNotesList" class="saved-notes-list"></div>
+      </div>
+
+      <!-- Tab 2: Goals, Progress Tracking & Adaptive Action Plans -->
+      <div class="modal-tab-body hidden" id="tabBodyGoals">
+        <div class="memory-card">
+          <h4>Create Tracked Goal</h4>
+          <div class="goal-create-grid">
+            <input type="text" id="goalTitleInput" class="msg-input" placeholder="Goal title (e.g., Master Dynamic Programming, Run 5K)" />
+            <select id="goalDomainSelect" class="msg-input" aria-label="Goal domain">
+              <option value="study">Study</option>
+              <option value="career">Career</option>
+              <option value="fitness">Fitness</option>
+              <option value="finance">Finance</option>
+              <option value="productivity">Productivity</option>
+            </select>
+            <input type="date" id="goalDateInput" class="msg-input" aria-label="Target date" />
+            <button type="button" class="lock-btn-primary" id="btnCreateGoal">Add Goal</button>
+          </div>
+        </div>
+        <div id="goalsList" class="goals-list"></div>
+      </div>
+
+      <!-- Tab 3: Proactive Daily Plans & Adaptive Reminders -->
+      <div class="modal-tab-body hidden" id="tabBodyProactive">
+        <div class="sec-btn-row" style="justify-content: space-between; align-items: center; margin-bottom: 10px;">
+          <span class="sec-feedback" style="margin: 0;">Proactive daily plans &amp; habit check-ins based on your goals.</span>
+          <button type="button" class="lock-btn-primary" id="btnRefreshProactive">Refresh Plan</button>
+        </div>
+        <div id="proactiveList" class="proactive-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Liquid Glass Google OAuth 2.0 Sign-In Gate -->
+  <div class="lock-overlay" id="googleLoginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="lock-card">
+      <div class="lock-badge google-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12S6.8 21.5 12 21.5c6.9 0 9.1-4.8 9.1-7.3 0-.5-.1-.9-.1-1.3H12Z"/>
+          <path fill="#34A853" d="M3.7 15.6 2.5 18.9C4.2 21 7.8 22.5 12 22.5c3.5 0 6.5-1.2 8.6-3.2l-3.9-3c-1.1.7-2.6 1.3-4.7 1.3-3.6 0-6.6-2.4-7.7-5.7Z" opacity="0.01"/>
+        </svg>
+      </div>
+      <h2 class="lock-title" id="loginTitle">VANI — Personal Assistant</h2>
+      <p class="lock-subtitle" id="loginSubtitle">Sign in with your Google account to access your private memories, goals, and adaptive plans.</p>
+      <div class="lock-error hidden" id="loginErrorMsg"></div>
+      <div id="googleSignInBtnWrap" class="google-btn-wrap"></div>
+      <div class="lock-notice-info hidden" id="loginConfigNote"></div>
+    </div>
+  </div>
+
+  <!-- Interactive Floating Hover Pill (i | Button Name) -->
+  <div class="hover-pill hidden" id="hoverPill" role="tooltip">
+    <button type="button" class="hover-pill-info-btn" id="hoverPillInfoBtn" aria-label="Show button description">i</button>
+    <span class="hover-pill-sep">|</span>
+    <span class="hover-pill-name" id="hoverPillName">Button</span>
+  </div>
+
+  <script src="/js/lipsync.js?v=20261218"></script>
+  <script src="/js/avatar.js?v=20261218"></script>
+  <script type="module" src="/js/particles.js?v=20261218"></script>
+  <script src="/js/app.js?v=20261218"></script>
+</body>
+</html>

@@ -1,0 +1,497 @@
+const fs = require("fs");
+const path = require("path");
+const express = require("express");
+const cors = require("cors");
+const helmet = require("helmet");
+const cookieParser = require("cookie-parser");
+const rateLimit = require("express-rate-limit");
+
+const { BACKEND_DIR, redactSecrets } = require("./env");
+const auth = require("./auth");
+const brain = require("./brain");
+const memory = require("./memory");
+const voice = require("./voice");
+
+function resolveAllowedOrigins() {
+  const raw = String(process.env.ALLOWED_ORIGIN || "").trim();
+  if (!raw) {
+    return [
+      "http://127.0.0.1:3000",
+      "http://localhost:3000",
+      "http://127.0.0.1:5173",
+      "http://localhost:5173",
+    ];
+  }
+  return raw
+    .split(",")
+    .map((s) => s.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+}
+
+async function synthesizeFirstSentence(ttsText, shouldSpeak, mood = "partner") {
+  let audioBase64 = null;
+  let audioMime = null;
+  let audioFallback = false;
+  let engine = voice.getActiveVoiceEngine();
+  let remainingSentences = [];
+  let remainingSentenceTones = [];
+
+  if (!shouldSpeak || !ttsText) {
+    return { audioBase64, audioMime, audioFallback, engine, remainingSentences, remainingSentenceTones };
+  }
+
+  const items = voice.splitSentencesWithProsody(ttsText, mood);
+  const first = items[0] || { text: "", tone: "" };
+  const rest = items.slice(1);
+  remainingSentences = rest.map((r) => r.text);
+  remainingSentenceTones = rest.map((r) => r.tone || "");
+
+  if (first.text) {
+    const tts = await voice.synthesizeSpeech(first.text, { mood, tone: first.tone });
+    engine = tts.engine;
+    audioFallback = !tts.buffer;
+    if (tts.buffer) {
+      audioBase64 = tts.buffer.toString("base64");
+      audioMime = tts.mime;
+    } else {
+      remainingSentences = [];
+      remainingSentenceTones = [];
+    }
+  }
+  return { audioBase64, audioMime, audioFallback, engine, remainingSentences, remainingSentenceTones };
+}
+
+function createApp() {
+  const app = express();
+  app.set("trust proxy", 1);
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", "'wasm-unsafe-eval'", "https://accounts.google.com"],
+          styleSrc: ["'self'", "'unsafe-inline'", "https://accounts.google.com"],
+          frameSrc: ["'self'", "https://accounts.google.com"],
+          imgSrc: ["'self'", "data:", "blob:", "https://*.googleusercontent.com"],
+          mediaSrc: ["'self'", "blob:", "data:"],
+          fontSrc: ["'self'", "data:"],
+          connectSrc: ["'self'", "blob:", "data:", "https://accounts.google.com", ...resolveAllowedOrigins()],
+          objectSrc: ["'none'"],
+        },
+      },
+      crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+    })
+  );
+
+  const allowedOrigins = resolveAllowedOrigins();
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin) return callback(null, true);
+        const norm = origin.replace(/\/+$/, "");
+        if (allowedOrigins.includes(norm) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(norm)) {
+          return callback(null, true);
+        }
+        return callback(new Error("Origin not allowed by CORS policy"));
+      },
+      credentials: true,
+    })
+  );
+
+  app.use(cookieParser());
+  app.use(express.json({ limit: "15mb" }));
+
+  app.use((req, res, next) => {
+    if (req.path.startsWith("/api/")) {
+      res.setHeader("Cache-Control", "no-store");
+    }
+    next();
+  });
+
+  const authLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: Math.max(10, parseInt(process.env.VANI_RATE_AUTH || "40", 10) || 40),
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+
+  const chatLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: Math.max(10, parseInt(process.env.VANI_RATE_CHAT || "60", 10) || 60),
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+
+  // -------------------------------------------------------------------------
+  // Public Health & Google OAuth 2.0 Endpoints
+  // -------------------------------------------------------------------------
+  app.get("/api/health", (req, res) => {
+    res.json({
+      ok: true,
+      service: "vani-web-backend",
+      cloudMemory: memory.isConnected ? "supabase" : "in-memory-fallback",
+      voiceEngine: voice.getActiveVoiceEngine(),
+    });
+  });
+
+  app.get("/api/auth/config", (req, res) => {
+    res.json({
+      ok: true,
+      googleClientId: auth.getGoogleClientId(),
+    });
+  });
+
+  app.post("/api/auth/google", authLimiter, async (req, res) => {
+    try {
+      const idToken = String(req.body?.credential || req.body?.idToken || "").trim();
+      const googleProfile = await auth.verifyGoogleIdToken(idToken);
+      const user = await memory.upsertGoogleUser(googleProfile);
+      const sessionToken = auth.signSessionToken(user);
+      res.cookie(auth.SESSION_COOKIE_NAME, sessionToken, auth.getSessionCookieOptions(req));
+      return res.json({
+        ok: true,
+        user: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          avatar_url: user.avatar_url,
+        },
+        token: sessionToken,
+      });
+    } catch (err) {
+      return res.status(401).json({
+        ok: false,
+        error: redactSecrets(err.message || "Google authentication failed."),
+      });
+    }
+  });
+
+  app.get("/api/auth/me", (req, res) => {
+    const token = auth.extractSessionTokenFromRequest(req);
+    const user = auth.verifySessionToken(token);
+    if (!user) {
+      return res.status(401).json({ ok: false, error: "Not authenticated." });
+    }
+    return res.json({ ok: true, user });
+  });
+
+  app.post("/api/auth/logout", (req, res) => {
+    res.clearCookie(auth.SESSION_COOKIE_NAME, {
+      ...auth.getSessionCookieOptions(req),
+      maxAge: 0,
+    });
+    return res.json({ ok: true });
+  });
+
+  // -------------------------------------------------------------------------
+  // Authenticated Chat, Voice, TTS & Status Endpoints
+  // -------------------------------------------------------------------------
+  app.get("/api/status", auth.requireAuth, async (req, res) => {
+    const [memories, goals] = await Promise.all([
+      memory.listMemories(req.user.id),
+      memory.listGoals(req.user.id),
+    ]);
+    res.json({
+      ok: true,
+      user: req.user,
+      voiceEngine: voice.getActiveVoiceEngine(),
+      muted: voice.isMuted(),
+      cloudConnected: memory.isConnected,
+      memoryCount: memories.length,
+      goalCount: goals.length,
+    });
+  });
+
+  app.get("/api/history", auth.requireAuth, async (req, res) => {
+    const mood = String(req.query.mood || "study").toLowerCase() === "partner" ? "partner" : "study";
+    const items = await memory.getRecentChatHistory(req.user.id, mood, 25);
+    res.json({ ok: true, mood, items });
+  });
+
+  app.post("/api/mood", auth.requireAuth, (req, res) => {
+    const mood = String(req.body?.mood || "study").toLowerCase().includes("partner") ? "partner" : "study";
+    res.json({ ok: true, mood });
+  });
+
+  app.post("/api/chat", auth.requireAuth, chatLimiter, async (req, res) => {
+    try {
+      const userText = String(req.body?.text || "").trim();
+      const mood = String(req.body?.mood || "study").toLowerCase() === "partner" ? "partner" : "study";
+      const attachment = req.body?.attachment || null;
+      const shouldSpeak = req.body?.speak !== false && !voice.isMuted();
+      if (!userText && !attachment) {
+        return res.status(400).json({ ok: false, error: "Empty message" });
+      }
+      const prompt = userText || `Please inspect attached file: ${attachment?.name || "file"}`;
+      const result = await brain.askForUser(req.user, prompt, mood, attachment);
+      const vData = await synthesizeFirstSentence(result.ttsText, shouldSpeak, mood);
+      return res.json({
+        ok: true,
+        reply: result.reply,
+        audioBase64: vData.audioBase64,
+        audioMime: vData.audioMime,
+        audioFallback: vData.audioFallback,
+        remainingSentences: vData.remainingSentences,
+        remainingSentenceTones: vData.remainingSentenceTones,
+        voiceEngine: vData.engine,
+        model: result.model,
+        mood,
+      });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: redactSecrets(err.message || "Chat error") });
+    }
+  });
+
+  app.post("/api/voice-chat", auth.requireAuth, chatLimiter, async (req, res) => {
+    try {
+      const audioBase64 = String(req.body?.audioBase64 || "").trim();
+      const mimeType = String(req.body?.mimeType || "audio/webm").split(";")[0].trim();
+      const mood = String(req.body?.mood || "partner").toLowerCase() === "study" ? "study" : "partner";
+      const shouldSpeak = req.body?.speak !== false && !voice.isMuted();
+      if (!audioBase64) return res.status(400).json({ ok: false, error: "Missing audio" });
+
+      const result = await brain.askAudioForUser(req.user, audioBase64, mimeType, mood);
+      if (result.silence) {
+        return res.json({ ok: true, silence: true, timedOut: Boolean(result.timedOut) });
+      }
+      const vData = await synthesizeFirstSentence(result.ttsText, shouldSpeak, mood);
+      return res.json({
+        ok: true,
+        silence: false,
+        heard: result.heard,
+        reply: result.reply,
+        audioBase64: vData.audioBase64,
+        audioMime: vData.audioMime,
+        audioFallback: vData.audioFallback,
+        remainingSentences: vData.remainingSentences,
+        remainingSentenceTones: vData.remainingSentenceTones,
+        voiceEngine: vData.engine,
+      });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: redactSecrets(err.message || "Voice chat error") });
+    }
+  });
+
+  app.post("/api/voice-interrupt", auth.requireAuth, (req, res) => {
+    const out = brain.recordInterruptedSpokenContext({
+      userId: req.user.id,
+      spokenPrefix: String(req.body?.spokenPrefix || ""),
+      mood: req.body?.mood || "partner",
+    });
+    res.json(out);
+  });
+
+  async function handleTtsRequest(req, res) {
+    try {
+      const text = String(req.body?.text || "").trim();
+      if (!text || voice.isMuted()) return res.status(204).end();
+      const tts = await voice.synthesizeSpeech(text, {
+        tone: String(req.body?.tone || "").trim(),
+        mood: String(req.body?.mood || "partner").trim(),
+      });
+      if (!tts.buffer) {
+        return res.json({ ok: true, fallback: true, text, engine: tts.engine });
+      }
+      res.setHeader("Content-Type", tts.mime || "audio/mpeg");
+      res.setHeader("X-Voice-Engine", tts.engine);
+      return res.send(tts.buffer);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: redactSecrets(err.message || "TTS error") });
+    }
+  }
+  app.post("/api/tts", auth.requireAuth, chatLimiter, handleTtsRequest);
+  app.post("/api/speak", auth.requireAuth, chatLimiter, handleTtsRequest);
+
+  app.post("/api/voice-toggle", auth.requireAuth, (req, res) => {
+    voice.setMuted(Boolean(req.body?.muted));
+    res.json({ ok: true, muted: voice.isMuted(), voiceEngine: voice.getActiveVoiceEngine() });
+  });
+
+  // -------------------------------------------------------------------------
+  // Theme 7 Requirement 3: View, Edit & Delete Long-Term Memories (per user_id)
+  // -------------------------------------------------------------------------
+  app.get("/api/memories", auth.requireAuth, async (req, res) => {
+    try {
+      const category = String(req.query.category || "").trim();
+      const items = await memory.listMemories(req.user.id, category);
+      res.json({ ok: true, memories: items });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: redactSecrets(err.message) });
+    }
+  });
+
+  app.post("/api/memories", auth.requireAuth, async (req, res) => {
+    try {
+      const created = await memory.createMemory(req.user.id, {
+        category: req.body?.category || "fact",
+        content: req.body?.content || "",
+        importance: req.body?.importance || 3,
+      });
+      res.status(201).json({ ok: true, memory: created });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: redactSecrets(err.message) });
+    }
+  });
+
+  app.patch("/api/memories/:id", auth.requireAuth, async (req, res) => {
+    try {
+      const updated = await memory.updateMemory(req.user.id, req.params.id, {
+        category: req.body?.category,
+        content: req.body?.content,
+        importance: req.body?.importance,
+      });
+      if (!updated) {
+        return res.status(404).json({ ok: false, error: "Memory not found for this user." });
+      }
+      return res.json({ ok: true, memory: updated });
+    } catch (err) {
+      return res.status(400).json({ ok: false, error: redactSecrets(err.message) });
+    }
+  });
+
+  app.delete("/api/memories/:id", auth.requireAuth, async (req, res) => {
+    try {
+      const deleted = await memory.deleteMemory(req.user.id, req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ ok: false, error: "Memory not found for this user." });
+      }
+      return res.json({ ok: true });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: redactSecrets(err.message) });
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Theme 7 Requirement 5: Goals, Progress Tracking & Adaptive Plans
+  // -------------------------------------------------------------------------
+  app.get("/api/goals", auth.requireAuth, async (req, res) => {
+    try {
+      const goals = await memory.listGoals(req.user.id);
+      res.json({ ok: true, goals });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: redactSecrets(err.message) });
+    }
+  });
+
+  app.post("/api/goals", auth.requireAuth, async (req, res) => {
+    try {
+      const goal = await memory.createGoal(req.user.id, {
+        title: req.body?.title,
+        domain: req.body?.domain || "study",
+        target_date: req.body?.target_date || null,
+        current_plan: req.body?.current_plan || "",
+      });
+      res.status(201).json({ ok: true, goal });
+    } catch (err) {
+      res.status(400).json({ ok: false, error: redactSecrets(err.message) });
+    }
+  });
+
+  app.post("/api/goals/:id/progress", auth.requireAuth, async (req, res) => {
+    try {
+      const existing = await memory.getGoal(req.user.id, req.params.id);
+      if (!existing) {
+        return res.status(404).json({ ok: false, error: "Goal not found for this user." });
+      }
+      const deltaPercent = parseInt(req.body?.delta_percent ?? req.body?.delta ?? "10", 10) || 0;
+      const note = String(req.body?.note || "").trim();
+      const mood = String(req.body?.mood || "study").trim();
+
+      const adaptedPlan = await brain.adaptGoalPlan({
+        userProfile: req.user,
+        goal: existing,
+        deltaPercent,
+        note,
+      });
+
+      const logged = await memory.logGoalProgress(req.user.id, req.params.id, {
+        note,
+        delta_percent: deltaPercent,
+        mood,
+        adapted_plan: adaptedPlan,
+      });
+
+      const suggestion = await memory.createProactiveSuggestion(req.user.id, {
+        title: `Plan Adapted: ${logged.goal.title}`,
+        message: `${logged.goal.progress_percent}% complete. Updated action plan: ${adaptedPlan}`,
+        suggestion_type: "adaptation",
+      });
+
+      return res.json({
+        ok: true,
+        goal: logged.goal,
+        log: logged.log,
+        adaptedPlan,
+        suggestion,
+      });
+    } catch (err) {
+      return res.status(400).json({ ok: false, error: redactSecrets(err.message) });
+    }
+  });
+
+  app.delete("/api/goals/:id", auth.requireAuth, async (req, res) => {
+    try {
+      const ok = await memory.deleteGoal(req.user.id, req.params.id);
+      if (!ok) {
+        return res.status(404).json({ ok: false, error: "Goal not found for this user." });
+      }
+      return res.json({ ok: true });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: redactSecrets(err.message) });
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // Theme 7 Requirement 4: Proactive Suggestions (Daily Plans & Reminders)
+  // -------------------------------------------------------------------------
+  app.get("/api/suggestions/proactive", auth.requireAuth, async (req, res) => {
+    try {
+      const force = req.query.refresh === "1";
+      const suggestions = await memory.generateProactiveSuggestions(req.user.id, { force });
+      res.json({ ok: true, suggestions });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: redactSecrets(err.message) });
+    }
+  });
+
+  app.post("/api/suggestions/:id/respond", auth.requireAuth, async (req, res) => {
+    try {
+      const action = String(req.body?.action || "accepted").trim().toLowerCase();
+      const updated = await memory.respondToSuggestion(req.user.id, req.params.id, action);
+      if (!updated) {
+        return res.status(404).json({ ok: false, error: "Suggestion not found for this user." });
+      }
+      return res.json({ ok: true, suggestion: updated });
+    } catch (err) {
+      return res.status(400).json({ ok: false, error: redactSecrets(err.message) });
+    }
+  });
+
+  // Optional same-origin static serving for local development if frontend/ sits beside backend/
+  const localFrontendDir = path.resolve(BACKEND_DIR, "..", "frontend");
+  if (fs.existsSync(localFrontendDir)) {
+    app.use(express.static(localFrontendDir, { dotfiles: "deny" }));
+    app.get("*", (req, res, next) => {
+      if (req.path.startsWith("/api/")) return next();
+      return res.sendFile(path.join(localFrontendDir, "index.html"));
+    });
+  }
+
+  return app;
+}
+
+function startServer(port = parseInt(process.env.PORT || "3000", 10) || 3000) {
+  const app = createApp();
+  const server = app.listen(port, "0.0.0.0", () => {
+    console.log(`[Vani Cloud API] Listening on port ${port} (memory: ${memory.isConnected ? "Supabase" : "In-Memory"})`);
+  });
+  return { app, server };
+}
+
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { createApp, startServer };
