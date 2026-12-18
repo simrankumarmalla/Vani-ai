@@ -165,6 +165,18 @@ class CloudMemoryStore {
     this.url = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
     this.key = (process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_KEY || "").trim();
     const forceOffline = String(process.env.VANI_CLOUD_MEMORY_OFFLINE || "").trim() === "1";
+    this._isPublishableKey = this.key.startsWith("sb_publishable_");
+    if (!this._isPublishableKey && this.key.split(".").length === 3) {
+      try {
+        const jwtPayload = JSON.parse(Buffer.from(this.key.split(".")[1], "base64url").toString("utf8"));
+        if (jwtPayload && jwtPayload.role === "anon") this._isPublishableKey = true;
+      } catch {}
+    }
+    if (this._isPublishableKey) {
+      console.error(
+        "[Vani Config Error] SUPABASE_SERVICE_KEY appears to be a public anon/publishable key. Replace it with Supabase's secret/service_role key."
+      );
+    }
     this._connected = Boolean(
       !forceOffline &&
         this.url &&
@@ -216,6 +228,14 @@ class CloudMemoryStore {
     });
     if (!res.ok) {
       const txt = await res.text().catch(() => "");
+      if (res.status === 401 && /42501|permission denied for table/i.test(txt)) {
+        const hint = this._isPublishableKey
+          ? "Render SUPABASE_SERVICE_KEY is set to the public anon/publishable key. Replace it with your Supabase Secret (service_role) key in Render Environment Variables."
+          : "Supabase denied table access (42501). Ensure Render SUPABASE_SERVICE_KEY uses the Supabase Secret (service_role) key and supabase_schema.sql has been executed.";
+        const err = new Error(hint);
+        err.statusCode = 500;
+        throw err;
+      }
       throw new Error(`Supabase HTTP ${res.status}: ${txt.slice(0, 180)}`);
     }
     const text = await res.text();

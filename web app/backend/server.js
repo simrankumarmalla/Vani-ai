@@ -197,6 +197,7 @@ function createApp() {
       ok: true,
       service: "vani-web-backend",
       cloudMemory: memory.isConnected ? "supabase" : "in-memory-fallback",
+      supabaseKeyRole: memory._isPublishableKey ? "anon-key-error" : "service-role",
       voiceEngine: voice.getActiveVoiceEngine(),
     });
   });
