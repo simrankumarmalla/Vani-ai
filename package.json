@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node backend/cli.js",
     "server": "node backend/server.js",
-    "postinstall": "node -e \"const fs=require('fs'),cp=require('child_process'); if(!fs.existsSync('web app/backend/node_modules/express')){ cp.execSync('npm install --omit=dev',{cwd:'web app/backend',stdio:'inherit'}); }\""
+    "postinstall": "node -e \"const fs=require('fs'),cp=require('child_process'); const pkg=require('./web app/backend/package.json'); const missing=Object.keys(pkg.dependencies||{}).some((d)=>!fs.existsSync('web app/backend/node_modules/'+d)); if(missing){ cp.execSync('npm install --omit=dev',{cwd:'web app/backend',stdio:'inherit'}); }\""
   },
   "license": "MIT",
   "dependencies": {
