@@ -20,15 +20,25 @@ CREATE TABLE IF NOT EXISTS public.users (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 ALTER TABLE public.users
-  ALTER COLUMN google_sub DROP NOT NULL;
+  ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS name TEXT DEFAULT '';
 ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS password_hash TEXT;
 ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS auth_provider TEXT NOT NULL DEFAULT 'email';
 ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS google_sub TEXT;
+ALTER TABLE public.users
+  ALTER COLUMN google_sub DROP NOT NULL;
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS avatar_url TEXT DEFAULT '';
+ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS reset_code_hash TEXT;
 ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS reset_code_expires_at TIMESTAMPTZ;
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
 ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 CREATE INDEX IF NOT EXISTS idx_users_email ON public.users(email);
@@ -154,3 +164,6 @@ CREATE POLICY "service_role_all_chats" ON public.chat_history FOR ALL TO service
 
 DROP POLICY IF EXISTS "service_role_all_user_configs" ON public.user_agent_configs;
 CREATE POLICY "service_role_all_user_configs" ON public.user_agent_configs FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+-- Refresh PostgREST schema cache immediately
+NOTIFY pgrst, 'reload schema';

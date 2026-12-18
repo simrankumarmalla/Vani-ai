@@ -1,9 +1,30 @@
 const crypto = require("crypto");
-require("./env");
+const { redactSecrets } = require("./env");
 
 const VALID_MEMORY_CATEGORIES = new Set(["goal", "preference", "habit", "fact", "progress"]);
 const VALID_GOAL_DOMAINS = new Set(["study", "career", "fitness", "finance", "productivity"]);
 const VALID_SUGGESTION_STATUS = new Set(["pending", "accepted", "dismissed"]);
+const VALID_USERS_COLUMNS = new Set([
+  "email",
+  "name",
+  "password_hash",
+  "auth_provider",
+  "google_sub",
+  "avatar_url",
+  "reset_code_hash",
+  "reset_code_expires_at",
+  "created_at",
+  "updated_at",
+]);
+const OPTIONAL_USERS_COLUMNS = new Set([
+  "name",
+  "avatar_url",
+  "auth_provider",
+  "reset_code_hash",
+  "reset_code_expires_at",
+  "created_at",
+  "updated_at",
+]);
 
 const DEFAULT_AGENT_NAME = "VANI";
 const DEFAULT_TONE_PROMPT = "Warm, natural, supportive, and concise";
@@ -235,6 +256,15 @@ class CloudMemoryStore {
     });
     if (!res.ok) {
       const txt = await res.text().catch(() => "");
+      const safeTxt = redactSecrets(txt);
+      const colMatch = safeTxt.match(/Could not find the '([^']+)' column of '([^']+)'/i);
+      if (colMatch) {
+        console.error(
+          `[Supabase Schema Error] table="${colMatch[2]}" column="${colMatch[1]}" status=${res.status} (PGRST204)`
+        );
+      } else if (res.status >= 400) {
+        console.error(`[Supabase HTTP ${res.status}] table="${table}": ${safeTxt.slice(0, 180)}`);
+      }
       if (res.status === 401 && /42501|permission denied for table/i.test(txt)) {
         const hint = this._isPublishableKey
           ? "Render SUPABASE_SERVICE_KEY is set to the public anon/publishable key. Replace it with your Supabase Secret (service_role) key in Render Environment Variables."
@@ -243,7 +273,7 @@ class CloudMemoryStore {
         err.statusCode = 500;
         throw err;
       }
-      throw new Error(`Supabase HTTP ${res.status}: ${txt.slice(0, 180)}`);
+      throw new Error(`Supabase HTTP ${res.status}: ${safeTxt.slice(0, 180)}`);
     }
     const text = await res.text();
     return text ? JSON.parse(text) : null;
@@ -252,6 +282,39 @@ class CloudMemoryStore {
   // -------------------------------------------------------------------------
   // Users
   // -------------------------------------------------------------------------
+  _sanitizeUsersPayload(payload = {}) {
+    const clean = {};
+    for (const [key, val] of Object.entries(payload || {})) {
+      if (!VALID_USERS_COLUMNS.has(key) || val === undefined) continue;
+      // Keep avatar_url optional so users without a photo never require it
+      if (key === "avatar_url" && (val === null || String(val).trim() === "")) continue;
+      clean[key] = val;
+    }
+    return clean;
+  }
+
+  async _writeUsersSafely(query = "", { method = "POST", body = {}, prefer = "", emailFallback = "" } = {}) {
+    const payload = this._sanitizeUsersPayload(body);
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      try {
+        return await this._rest("users", query, { method, body: payload, prefer });
+      } catch (err) {
+        const msg = String(err?.message || "");
+        const colMatch = msg.match(/Could not find the '([^']+)' column of 'users'/i);
+        if (colMatch && OPTIONAL_USERS_COLUMNS.has(colMatch[1]) && colMatch[1] in payload) {
+          delete payload[colMatch[1]];
+          continue;
+        }
+        if (/google_sub.*23502|null value in column "google_sub"/i.test(msg) && emailFallback) {
+          payload.google_sub = `email:${emailFallback}`;
+          continue;
+        }
+        throw err;
+      }
+    }
+    return this._rest("users", query, { method, body: payload, prefer });
+  }
+
   _toPublicUser(row) {
     if (!row) return null;
     const hasGoogle = Boolean(row.google_sub && !String(row.google_sub).startsWith("email:"));
@@ -307,41 +370,19 @@ class CloudMemoryStore {
     const cleanName = String(name || cleanEmail.split("@")[0] || "User").trim().slice(0, 80);
 
     if (this._connected) {
-      let created = null;
-      try {
-        const rows = await this._rest("users", "", {
-          method: "POST",
-          body: {
-            google_sub: null,
-            email: cleanEmail,
-            name: cleanName,
-            avatar_url: "",
-            password_hash: passwordHash,
-            auth_provider: "email",
-          },
-          prefer: "return=representation",
-        });
-        created = Array.isArray(rows) ? rows[0] : rows;
-      } catch (insertErr) {
-        const msg = String(insertErr?.message || "");
-        // Graceful fallback if live Supabase schema has not yet dropped NOT NULL on google_sub or added auth_provider
-        if (/google_sub|auth_provider|PGRST204|23502/i.test(msg)) {
-          const rows = await this._rest("users", "", {
-            method: "POST",
-            body: {
-              google_sub: `email:${cleanEmail}`,
-              email: cleanEmail,
-              name: cleanName,
-              avatar_url: "",
-              password_hash: passwordHash,
-            },
-            prefer: "return=representation",
-          });
-          created = Array.isArray(rows) ? rows[0] : rows;
-        } else {
-          throw insertErr;
-        }
-      }
+      const rows = await this._writeUsersSafely("", {
+        method: "POST",
+        body: {
+          google_sub: null,
+          email: cleanEmail,
+          name: cleanName,
+          password_hash: passwordHash,
+          auth_provider: "email",
+        },
+        prefer: "return=representation",
+        emailFallback: cleanEmail,
+      });
+      const created = Array.isArray(rows) ? rows[0] : rows;
       const pub = this._toPublicUser(created);
       await this.ensureUserConfigExists(pub.id, pub.email).catch(() => {});
       return pub;
@@ -373,73 +414,40 @@ class CloudMemoryStore {
 
     if (this._connected) {
       const existingByEmail = await this.findUserByEmail(cleanEmail);
+      const cleanAvatar = String(avatar_url || existingByEmail?.avatar_url || "").trim();
       let userRow = null;
       if (existingByEmail) {
         const nextProvider = existingByEmail.password_hash ? "both" : "google";
-        const patchBody = {
-          google_sub: cleanSub,
-          name: existingByEmail.name || String(name || "").trim(),
-          avatar_url: String(avatar_url || existingByEmail.avatar_url || "").trim(),
-          auth_provider: nextProvider,
-          updated_at: new Date().toISOString(),
-        };
-        try {
-          const updated = await this._rest("users", `id=eq.${encodeURIComponent(existingByEmail.id)}`, {
-            method: "PATCH",
-            body: patchBody,
-            prefer: "return=representation",
-          });
-          userRow = Array.isArray(updated) && updated[0] ? updated[0] : existingByEmail;
-        } catch (patchErr) {
-          if (/auth_provider|updated_at|PGRST204/i.test(String(patchErr?.message || ""))) {
-            const updated = await this._rest("users", `id=eq.${encodeURIComponent(existingByEmail.id)}`, {
-              method: "PATCH",
-              body: {
-                google_sub: cleanSub,
-                name: existingByEmail.name || String(name || "").trim(),
-                avatar_url: String(avatar_url || existingByEmail.avatar_url || "").trim(),
-              },
-              prefer: "return=representation",
-            });
-            userRow = Array.isArray(updated) && updated[0] ? updated[0] : existingByEmail;
-          } else {
-            throw patchErr;
-          }
-        }
+        const updated = await this._writeUsersSafely(`id=eq.${encodeURIComponent(existingByEmail.id)}`, {
+          method: "PATCH",
+          body: {
+            google_sub: cleanSub,
+            name: existingByEmail.name || String(name || "").trim(),
+            avatar_url: cleanAvatar || undefined,
+            auth_provider: nextProvider,
+            updated_at: new Date().toISOString(),
+          },
+          prefer: "return=representation",
+          emailFallback: cleanEmail,
+        });
+        userRow = Array.isArray(updated) && updated[0] ? updated[0] : existingByEmail;
       } else {
-        try {
-          const rows = await this._rest("users", "on_conflict=google_sub", {
-            method: "POST",
-            body: {
-              google_sub: cleanSub,
-              email: cleanEmail,
-              name: String(name || "").trim(),
-              avatar_url: String(avatar_url || "").trim(),
-              auth_provider: "google",
-            },
-            prefer: "resolution=merge-duplicates,return=representation",
-          });
-          userRow = Array.isArray(rows) && rows[0] ? rows[0] : null;
-        } catch (insertErr) {
-          if (/auth_provider|PGRST204/i.test(String(insertErr?.message || ""))) {
-            const rows = await this._rest("users", "on_conflict=google_sub", {
-              method: "POST",
-              body: {
-                google_sub: cleanSub,
-                email: cleanEmail,
-                name: String(name || "").trim(),
-                avatar_url: String(avatar_url || "").trim(),
-              },
-              prefer: "resolution=merge-duplicates,return=representation",
-            });
-            userRow = Array.isArray(rows) && rows[0] ? rows[0] : null;
-          } else {
-            throw insertErr;
-          }
-        }
+        const rows = await this._writeUsersSafely("on_conflict=google_sub", {
+          method: "POST",
+          body: {
+            google_sub: cleanSub,
+            email: cleanEmail,
+            name: String(name || "").trim(),
+            avatar_url: String(avatar_url || "").trim() || undefined,
+            auth_provider: "google",
+          },
+          prefer: "resolution=merge-duplicates,return=representation",
+          emailFallback: cleanEmail,
+        });
+        userRow = Array.isArray(rows) && rows[0] ? rows[0] : null;
         if (!userRow) {
-          const rows = await this._rest("users", `google_sub=eq.${encodeURIComponent(cleanSub)}&limit=1`);
-          userRow = Array.isArray(rows) && rows[0] ? rows[0] : null;
+          const fetched = await this._rest("users", `google_sub=eq.${encodeURIComponent(cleanSub)}&limit=1`);
+          userRow = Array.isArray(fetched) && fetched[0] ? fetched[0] : null;
         }
       }
       if (userRow) {
@@ -488,20 +496,15 @@ class CloudMemoryStore {
     this._memResetOtps.set(cleanEmail, { codeHash, expiresAt });
 
     if (this._connected) {
-      try {
-        await this._rest("users", `id=eq.${encodeURIComponent(userRow.id)}`, {
-          method: "PATCH",
-          body: {
-            reset_code_hash: codeHash,
-            reset_code_expires_at: expiresAt,
-            updated_at: new Date().toISOString(),
-          },
-        });
-      } catch (err) {
-        if (!/reset_code_hash|reset_code_expires_at|updated_at|PGRST204/i.test(String(err?.message || ""))) {
-          throw err;
-        }
-      }
+      await this._writeUsersSafely(`id=eq.${encodeURIComponent(userRow.id)}`, {
+        method: "PATCH",
+        body: {
+          reset_code_hash: codeHash,
+          reset_code_expires_at: expiresAt,
+          updated_at: new Date().toISOString(),
+        },
+        emailFallback: cleanEmail,
+      });
       return this._toPublicUser(userRow);
     }
 
@@ -536,32 +539,20 @@ class CloudMemoryStore {
     const nextProvider = hasGoogle ? "both" : "email";
 
     if (this._connected) {
-      try {
-        const rows = await this._rest("users", `id=eq.${encodeURIComponent(userRow.id)}`, {
-          method: "PATCH",
-          body: {
-            password_hash: newPasswordHash,
-            auth_provider: nextProvider,
-            reset_code_hash: null,
-            reset_code_expires_at: null,
-            updated_at: new Date().toISOString(),
-          },
-          prefer: "return=representation",
-        });
-        const updated = Array.isArray(rows) && rows[0] ? rows[0] : userRow;
-        return this._toPublicUser(updated);
-      } catch (err) {
-        if (/auth_provider|reset_code_hash|updated_at|PGRST204/i.test(String(err?.message || ""))) {
-          const rows = await this._rest("users", `id=eq.${encodeURIComponent(userRow.id)}`, {
-            method: "PATCH",
-            body: { password_hash: newPasswordHash },
-            prefer: "return=representation",
-          });
-          const updated = Array.isArray(rows) && rows[0] ? rows[0] : userRow;
-          return this._toPublicUser(updated);
-        }
-        throw err;
-      }
+      const rows = await this._writeUsersSafely(`id=eq.${encodeURIComponent(userRow.id)}`, {
+        method: "PATCH",
+        body: {
+          password_hash: newPasswordHash,
+          auth_provider: nextProvider,
+          reset_code_hash: null,
+          reset_code_expires_at: null,
+          updated_at: new Date().toISOString(),
+        },
+        prefer: "return=representation",
+        emailFallback: cleanEmail,
+      });
+      const updated = Array.isArray(rows) && rows[0] ? rows[0] : userRow;
+      return this._toPublicUser(updated);
     }
 
     userRow.password_hash = newPasswordHash;
