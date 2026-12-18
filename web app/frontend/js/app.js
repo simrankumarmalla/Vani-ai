@@ -45,6 +45,7 @@
     }
     return res;
   }
+  const apiFetch = authFetch;
 
   // DOM References
   const brandStatus = $("brandStatus");
@@ -165,7 +166,12 @@
   const proactiveList = $("proactiveList");
 
   const googleLoginOverlay = $("googleLoginOverlay");
+  const loginTitle = $("loginTitle");
+  const loginSubtitle = $("loginSubtitle");
   const loginErrorMsg = $("loginErrorMsg");
+  const loginSuccessMsg = $("loginSuccessMsg");
+  const authMainView = $("authMainView");
+  const btnGoogleContinue = $("btnGoogleContinue");
   const authTabLogin = $("authTabLogin");
   const authTabRegister = $("authTabRegister");
   const emailAuthForm = $("emailAuthForm");
@@ -173,13 +179,34 @@
   const authNameInput = $("authNameInput");
   const authEmailInput = $("authEmailInput");
   const authPasswordInput = $("authPasswordInput");
+  const authPasswordStrengthWrap = $("authPasswordStrengthWrap");
+  const authStrengthFill = $("authStrengthFill");
+  const authStrengthText = $("authStrengthText");
   const authPasswordConfirmWrap = $("authPasswordConfirmWrap");
   const authPasswordConfirmInput = $("authPasswordConfirmInput");
+  const authForgotRow = $("authForgotRow");
+  const btnAuthForgot = $("btnAuthForgot");
   const btnAuthPassToggle = $("btnAuthPassToggle");
   const btnAuthSubmit = $("btnAuthSubmit");
+  const authSubmitSpinner = $("authSubmitSpinner");
+  const authSubmitLabel = $("authSubmitLabel");
   const btnAuthSwitchHint = $("btnAuthSwitchHint");
   const authGoogleDivider = $("authGoogleDivider");
   const googleSignInBtnWrap = $("googleSignInBtnWrap");
+  const forgotPasswordView = $("forgotPasswordView");
+  const forgotStepRequest = $("forgotStepRequest");
+  const forgotStepVerify = $("forgotStepVerify");
+  const forgotEmailInput = $("forgotEmailInput");
+  const btnSendResetOtp = $("btnSendResetOtp");
+  const forgotSendSpinner = $("forgotSendSpinner");
+  const resetOtpInput = $("resetOtpInput");
+  const resetNewPassInput = $("resetNewPassInput");
+  const btnResetPassToggle = $("btnResetPassToggle");
+  const resetConfirmPassInput = $("resetConfirmPassInput");
+  const btnConfirmResetPass = $("btnConfirmResetPass");
+  const forgotResetSpinner = $("forgotResetSpinner");
+  const btnAlreadyHaveCode = $("btnAlreadyHaveCode");
+  const btnBackToAuth = $("btnBackToAuth");
 
   const micPopup = $("micPopup");
   const micPopupStatus = $("micPopupStatus");
@@ -1770,32 +1797,149 @@
   btnRefreshProactive.addEventListener("click", () => refreshProactiveSuggestions(true));
 
   // -------------------------------------------------------------------------
-  // Public Email/Password & Optional Google OAuth 2.0 Sign-In Gate
+  // Gemini-Style Auth Gate (Sign Up First, Sign In, Google OAuth, Forgot Password)
   // -------------------------------------------------------------------------
-  let isRegisterAuthMode = false;
-  function setAuthMode(registerMode) {
+  let isRegisterAuthMode = true;
+  let configuredGoogleClientId = "";
+
+  function showAuthError(msg = "") {
+    if (msg) loginSuccessMsg?.classList.add("hidden");
+    if (!loginErrorMsg) return;
+    if (msg) {
+      loginErrorMsg.textContent = msg;
+      loginErrorMsg.classList.remove("hidden");
+    } else {
+      loginErrorMsg.textContent = "";
+      loginErrorMsg.classList.add("hidden");
+    }
+  }
+
+  function showAuthSuccess(msg = "") {
+    if (msg) loginErrorMsg?.classList.add("hidden");
+    if (!loginSuccessMsg) return;
+    if (msg) {
+      loginSuccessMsg.textContent = msg;
+      loginSuccessMsg.classList.remove("hidden");
+    } else {
+      loginSuccessMsg.textContent = "";
+      loginSuccessMsg.classList.add("hidden");
+    }
+  }
+
+  function updatePasswordStrength(pwd = "") {
+    if (!authStrengthFill || !authStrengthText) return;
+    const val = String(pwd || "");
+    if (!val) {
+      authStrengthFill.style.width = "0%";
+      authStrengthFill.style.background = "#EF4444";
+      authStrengthText.textContent = "At least 6 characters";
+      return;
+    }
+    let classes = 0;
+    if (/[a-z]/.test(val)) classes += 1;
+    if (/[A-Z]/.test(val)) classes += 1;
+    if (/\d/.test(val)) classes += 1;
+    if (/[^A-Za-z0-9]/.test(val)) classes += 1;
+
+    if (val.length < 6) {
+      authStrengthFill.style.width = "25%";
+      authStrengthFill.style.background = "#EF4444";
+      authStrengthText.textContent = "Too short (min 6 chars)";
+    } else if (val.length < 8 || classes < 2) {
+      authStrengthFill.style.width = "55%";
+      authStrengthFill.style.background = "#F59E0B";
+      authStrengthText.textContent = "Fair (8+ mixed chars stronger)";
+    } else if (val.length >= 10 && classes >= 3) {
+      authStrengthFill.style.width = "100%";
+      authStrengthFill.style.background = "#10B981";
+      authStrengthText.textContent = "Strong password";
+    } else {
+      authStrengthFill.style.width = "78%";
+      authStrengthFill.style.background = "#3B82F6";
+      authStrengthText.textContent = "Good password";
+    }
+  }
+
+  function setButtonLoading(btnEl, spinnerEl, loading) {
+    if (btnEl) btnEl.disabled = Boolean(loading);
+    if (spinnerEl) spinnerEl.classList.toggle("hidden", !loading);
+  }
+
+  function showMainAuthView() {
+    authMainView?.classList.remove("hidden");
+    forgotPasswordView?.classList.add("hidden");
+    if (loginTitle) loginTitle.textContent = "Welcome to Vani";
+    if (loginSubtitle) {
+      loginSubtitle.textContent = "Create your personal AI account or sign in to continue across devices.";
+    }
+  }
+
+  function showForgotPasswordView(prefillEmail = "") {
+    authMainView?.classList.add("hidden");
+    forgotPasswordView?.classList.remove("hidden");
+    forgotStepRequest?.classList.remove("hidden");
+    forgotStepVerify?.classList.add("hidden");
+    showAuthError("");
+    showAuthSuccess("");
+    if (loginTitle) loginTitle.textContent = "Reset your password";
+    if (loginSubtitle) {
+      loginSubtitle.textContent = "Enter your email to receive a 6-digit verification code.";
+    }
+    if (forgotEmailInput && prefillEmail) forgotEmailInput.value = prefillEmail;
+    if (resetOtpInput) resetOtpInput.value = "";
+    if (resetNewPassInput) resetNewPassInput.value = "";
+    if (resetConfirmPassInput) resetConfirmPassInput.value = "";
+    forgotEmailInput?.focus();
+  }
+
+  function setAuthMode(registerMode, { keepFeedback = false } = {}) {
     isRegisterAuthMode = Boolean(registerMode);
+    showMainAuthView();
     authTabLogin?.classList.toggle("active", !isRegisterAuthMode);
     authTabRegister?.classList.toggle("active", isRegisterAuthMode);
     authTabLogin?.setAttribute("aria-selected", String(!isRegisterAuthMode));
     authTabRegister?.setAttribute("aria-selected", String(isRegisterAuthMode));
     authNameWrap?.classList.toggle("hidden", !isRegisterAuthMode);
+    authPasswordStrengthWrap?.classList.toggle("hidden", !isRegisterAuthMode);
     authPasswordConfirmWrap?.classList.toggle("hidden", !isRegisterAuthMode);
-    if (btnAuthSubmit) btnAuthSubmit.textContent = isRegisterAuthMode ? "Create Account & Set Password" : "Sign In";
+    authForgotRow?.classList.toggle("hidden", isRegisterAuthMode);
+
+    if (authSubmitLabel) {
+      authSubmitLabel.textContent = isRegisterAuthMode ? "Create Account" : "Sign In";
+    } else if (btnAuthSubmit) {
+      btnAuthSubmit.textContent = isRegisterAuthMode ? "Create Account" : "Sign In";
+    }
     if (btnAuthSwitchHint) {
       btnAuthSwitchHint.textContent = isRegisterAuthMode
         ? "Already have an account? Sign In"
-        : "New user? Create account & set your password";
+        : "New to Vani? Create Account";
     }
     if (authPasswordInput) {
       authPasswordInput.setAttribute("autocomplete", isRegisterAuthMode ? "new-password" : "current-password");
+      authPasswordInput.placeholder = isRegisterAuthMode
+        ? "Create password (min 6 characters)"
+        : "Password";
     }
     if (!isRegisterAuthMode && authPasswordConfirmInput) authPasswordConfirmInput.value = "";
-    loginErrorMsg?.classList.add("hidden");
+    if (!keepFeedback) {
+      showAuthError("");
+      showAuthSuccess("");
+    }
   }
+  setAuthMode(true);
+
   authTabLogin?.addEventListener("click", () => setAuthMode(false));
   authTabRegister?.addEventListener("click", () => setAuthMode(true));
   btnAuthSwitchHint?.addEventListener("click", () => setAuthMode(!isRegisterAuthMode));
+
+  [authNameInput, authEmailInput, authPasswordInput, authPasswordConfirmInput, forgotEmailInput, resetOtpInput, resetNewPassInput, resetConfirmPassInput]
+    .filter(Boolean)
+    .forEach((inp) => {
+      inp.addEventListener("input", () => {
+        showAuthError("");
+        if (inp === authPasswordInput) updatePasswordStrength(authPasswordInput.value);
+      });
+    });
 
   btnAuthPassToggle?.addEventListener("click", () => {
     if (!authPasswordInput) return;
@@ -1805,15 +1949,111 @@
     btnAuthPassToggle.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
   });
 
-  function showAuthError(msg = "") {
-    if (!loginErrorMsg) return;
-    if (msg) {
-      loginErrorMsg.textContent = msg;
-      loginErrorMsg.classList.remove("hidden");
-    } else {
-      loginErrorMsg.classList.add("hidden");
+  btnResetPassToggle?.addEventListener("click", () => {
+    if (!resetNewPassInput) return;
+    const isHidden = resetNewPassInput.type === "password";
+    resetNewPassInput.type = isHidden ? "text" : "password";
+    if (resetConfirmPassInput) resetConfirmPassInput.type = isHidden ? "text" : "password";
+    btnResetPassToggle.setAttribute("aria-label", isHidden ? "Hide new password" : "Show new password");
+  });
+
+  btnAuthForgot?.addEventListener("click", () => {
+    showForgotPasswordView(String(authEmailInput?.value || "").trim());
+  });
+  btnBackToAuth?.addEventListener("click", () => setAuthMode(false));
+  btnAlreadyHaveCode?.addEventListener("click", () => {
+    forgotStepVerify?.classList.remove("hidden");
+    if (loginSubtitle) {
+      loginSubtitle.textContent = "Enter your email, 6-digit verification code, and new password.";
     }
-  }
+    resetOtpInput?.focus();
+  });
+
+  btnGoogleContinue?.addEventListener("click", () => {
+    showAuthError("");
+    if (configuredGoogleClientId && window.google?.accounts?.id) {
+      try {
+        window.google.accounts.id.prompt();
+        return;
+      } catch {}
+    }
+    showAuthError(
+      configuredGoogleClientId
+        ? "Google Sign-In script is loading or blocked by an ad-blocker. Please allow accounts.google.com or use Email & Password below."
+        : "Google Sign-In Client ID is not configured yet on this backend (set GOOGLE_CLIENT_ID). Please sign up or sign in with Email & Password below."
+    );
+  });
+
+  btnSendResetOtp?.addEventListener("click", async () => {
+    const email = String(forgotEmailInput?.value || "").trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showAuthError("Please enter a valid email address.");
+      return;
+    }
+    setButtonLoading(btnSendResetOtp, forgotSendSpinner, true);
+    try {
+      const res = await authFetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        showAuthError(data.error || "Could not send verification code.");
+        return;
+      }
+      forgotStepVerify?.classList.remove("hidden");
+      showAuthSuccess(data.message || "If an account exists for that email, a 6-digit code was sent.");
+      resetOtpInput?.focus();
+    } catch (err) {
+      showAuthError(`Could not reach Vani backend: ${err.message}`);
+    } finally {
+      setButtonLoading(btnSendResetOtp, forgotSendSpinner, false);
+    }
+  });
+
+  btnConfirmResetPass?.addEventListener("click", async () => {
+    const email = String(forgotEmailInput?.value || "").trim().toLowerCase();
+    const code = String(resetOtpInput?.value || "").trim();
+    const newPassword = String(resetNewPassInput?.value || "");
+    const confirmPassword = String(resetConfirmPassInput?.value || "");
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showAuthError("Please enter a valid email address.");
+      return;
+    }
+    if (!/^\d{6}$/.test(code)) {
+      showAuthError("Please enter the 6-digit verification code.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      showAuthError("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      showAuthError("New passwords do not match.");
+      return;
+    }
+    setButtonLoading(btnConfirmResetPass, forgotResetSpinner, true);
+    try {
+      const res = await authFetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, code, newPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        showAuthError(data.error || "Could not reset password.");
+        return;
+      }
+      if (authEmailInput) authEmailInput.value = email;
+      setAuthMode(false, { keepFeedback: true });
+      showAuthSuccess(data.message || "Password updated! Please sign in with your new password.");
+    } catch (err) {
+      showAuthError(`Could not reach Vani backend: ${err.message}`);
+    } finally {
+      setButtonLoading(btnConfirmResetPass, forgotResetSpinner, false);
+    }
+  });
 
   emailAuthForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1821,8 +2061,12 @@
     const password = String(authPasswordInput?.value || "");
     const confirmPassword = String(authPasswordConfirmInput?.value || "");
     const name = String(authNameInput?.value || "").trim();
-    if (!email || !password) {
-      showAuthError("Please enter both email and password.");
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showAuthError("Please enter a valid email address.");
+      return;
+    }
+    if (!password) {
+      showAuthError("Please enter your password.");
       return;
     }
     if (isRegisterAuthMode && password.length < 6) {
@@ -1833,8 +2077,8 @@
       showAuthError("Passwords do not match. Please confirm your password.");
       return;
     }
-    const route = isRegisterAuthMode ? "/api/auth/register" : "/api/auth/login";
-    if (btnAuthSubmit) btnAuthSubmit.disabled = true;
+    const route = isRegisterAuthMode ? "/api/auth/signup" : "/api/auth/login";
+    setButtonLoading(btnAuthSubmit, authSubmitSpinner, true);
     try {
       const res = await authFetch(route, {
         method: "POST",
@@ -1849,23 +2093,30 @@
       if (data.token) sessionBearerToken = data.token;
       if (authPasswordInput) authPasswordInput.value = "";
       if (authPasswordConfirmInput) authPasswordConfirmInput.value = "";
-      await applyAuthenticatedUser(data.user);
+      updatePasswordStrength("");
+      await applyAuthenticatedUser(data.user, data.onboarding_completed);
     } catch (err) {
       showAuthError(`Could not reach Vani backend: ${err.message}`);
     } finally {
-      if (btnAuthSubmit) btnAuthSubmit.disabled = false;
+      setButtonLoading(btnAuthSubmit, authSubmitSpinner, false);
     }
   });
 
-  function showGoogleLogin(msg = "") {
+  function showGoogleLogin(msg = "", { isSuccess = false, defaultToSignUp = true } = {}) {
     isSessionReady = false;
+    setAuthMode(defaultToSignUp, { keepFeedback: false });
     googleLoginOverlay.classList.remove("hidden");
     if (authPasswordInput) authPasswordInput.value = "";
     if (authPasswordConfirmInput) authPasswordConfirmInput.value = "";
-    showAuthError(msg);
+    updatePasswordStrength("");
+    if (isSuccess) {
+      showAuthSuccess(msg);
+    } else {
+      showAuthError(msg);
+    }
   }
 
-  async function applyAuthenticatedUser(user) {
+  async function applyAuthenticatedUser(user, onboardingCompletedHint = undefined) {
     currentUser = user;
     isSessionReady = true;
     modeChats = {};
@@ -1877,7 +2128,8 @@
     quickAppsModal?.classList.add("hidden");
     onboardingModal?.classList.add("hidden");
     googleLoginOverlay.classList.add("hidden");
-    loginErrorMsg.classList.add("hidden");
+    showAuthError("");
+    showAuthSuccess("");
 
     if (menuUserProfile && user) {
       menuUserProfile.classList.remove("hidden");
@@ -1958,28 +2210,37 @@
         }
       } catch {}
     }
+    configuredGoogleClientId = clientId;
+    authGoogleDivider?.classList.remove("hidden");
     if (!clientId) {
-      authGoogleDivider?.classList.add("hidden");
       googleSignInBtnWrap?.classList.add("hidden");
+      btnGoogleContinue?.classList.remove("hidden");
       return;
     }
-    authGoogleDivider?.classList.remove("hidden");
-    googleSignInBtnWrap?.classList.remove("hidden");
+    let gsiChecks = 0;
     const waitGsi = () => {
       if (window.google?.accounts?.id) {
         window.google.accounts.id.initialize({
           client_id: clientId,
           callback: handleGoogleCredentialResponse,
         });
-        googleSignInBtnWrap.innerHTML = "";
-        window.google.accounts.id.renderButton(googleSignInBtnWrap, {
-          theme: "outline",
-          size: "large",
-          shape: "pill",
-          text: "signin_with",
-        });
-      } else {
+        if (googleSignInBtnWrap) {
+          googleSignInBtnWrap.innerHTML = "";
+          window.google.accounts.id.renderButton(googleSignInBtnWrap, {
+            theme: "outline",
+            size: "large",
+            shape: "pill",
+            text: "continue_with",
+          });
+          googleSignInBtnWrap.classList.remove("hidden");
+          btnGoogleContinue?.classList.add("hidden");
+        }
+      } else if (gsiChecks < 25) {
+        gsiChecks += 1;
         setTimeout(waitGsi, 200);
+      } else {
+        googleSignInBtnWrap?.classList.add("hidden");
+        btnGoogleContinue?.classList.remove("hidden");
       }
     };
     waitGsi();
@@ -1997,7 +2258,7 @@
     settingsModal?.classList.add("hidden");
     quickAppsModal?.classList.add("hidden");
     await authFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    showGoogleLogin("Signed out cleanly.");
+    showGoogleLogin("Signed out cleanly.", { isSuccess: true, defaultToSignUp: false });
   });
 
   // Telemetry & Ping
@@ -2043,16 +2304,16 @@
     setInterval(pollCloudHealth, 15000);
     await initGoogleButton();
     try {
-      const meRes = await authFetch("/api/auth/me");
+      const meRes = await apiFetch("/api/auth/me");
       if (meRes.ok) {
         const data = await meRes.json();
         if (data?.user) {
-          applyAuthenticatedUser(data.user);
+          await applyAuthenticatedUser(data.user, data.onboarding_completed);
           return;
         }
       }
     } catch {}
-    if (!isSessionReady) showGoogleLogin();
+    if (!isSessionReady) showGoogleLogin("", { defaultToSignUp: true });
   }
 
   boot();

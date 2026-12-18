@@ -61,6 +61,66 @@ async function synthesizeFirstSentence(ttsText, shouldSpeak, mood = "partner") {
   return { audioBase64, audioMime, audioFallback, engine, remainingSentences, remainingSentenceTones };
 }
 
+let _customResetEmailSender = null;
+
+function setResetEmailSenderForTest(fn) {
+  _customResetEmailSender = typeof fn === "function" ? fn : null;
+}
+
+async function sendPasswordResetOtpEmail(email, code) {
+  if (_customResetEmailSender) {
+    await _customResetEmailSender({ email, code });
+    return { delivered: true, channel: "test" };
+  }
+
+  const brevoKey = String(process.env.BREVO_API_KEY || "").trim();
+  const senderEmail = String(process.env.BREVO_SENDER_EMAIL || "no-reply@vani.ai").trim();
+  if (brevoKey) {
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": brevoKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sender: { name: "VANI", email: senderEmail },
+        to: [{ email }],
+        subject: "Your VANI Password Reset Code",
+        textContent: `Your 6-digit VANI password reset verification code is: ${code}. It expires in 10 minutes.`,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) {
+      throw new Error(`Email provider rejected request (HTTP ${res.status}).`);
+    }
+    return { delivered: true, channel: "brevo" };
+  }
+
+  const webhookUrl = String(process.env.SMTP_WEBHOOK_URL || "").trim();
+  if (webhookUrl) {
+    const res = await fetch(webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email,
+        code,
+        subject: "Your VANI Password Reset Code",
+        text: `Your 6-digit VANI password reset verification code is: ${code}. It expires in 10 minutes.`,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) {
+      throw new Error(`SMTP webhook rejected request (HTTP ${res.status}).`);
+    }
+    return { delivered: true, channel: "webhook" };
+  }
+
+  if (process.env.NODE_ENV !== "production") {
+    console.log(`[Vani Auth Dev] 6-digit reset OTP for ${email}: ${code}`);
+  }
+  return { delivered: false, channel: "console" };
+}
+
 function createApp() {
   const app = express();
   app.set("trust proxy", 1);
@@ -136,18 +196,21 @@ function createApp() {
     });
   });
 
-  function issueUserSession(res, req, user, statusCode = 200) {
+  async function issueUserSession(res, req, user, statusCode = 200) {
     const publicUser = {
       id: user.id,
       email: user.email,
       name: user.name,
       avatar_url: user.avatar_url || "",
+      auth_provider: user.auth_provider || "email",
     };
+    const cfg = await memory.getUserConfig(publicUser.id, publicUser.email).catch(() => null);
     const sessionToken = auth.signSessionToken(publicUser);
     res.cookie(auth.SESSION_COOKIE_NAME, sessionToken, auth.getSessionCookieOptions(req));
     return res.status(statusCode).json({
       ok: true,
       user: publicUser,
+      onboarding_completed: Boolean(cfg?.onboarding_completed),
       token: sessionToken,
     });
   }
@@ -160,22 +223,28 @@ function createApp() {
     });
   });
 
-  app.post("/api/auth/register", authLimiter, async (req, res) => {
+  async function handleEmailSignup(req, res) {
     try {
       const email = String(req.body?.email || "").trim().toLowerCase();
       const password = String(req.body?.password || "");
       const name = String(req.body?.name || "").trim();
+      if (!email) {
+        return res.status(400).json({ ok: false, error: "Please enter your email address." });
+      }
       const passwordHash = auth.hashPassword(password);
       const user = await memory.registerEmailUser({ email, passwordHash, name });
-      return issueUserSession(res, req, user, 201);
+      return await issueUserSession(res, req, user, 201);
     } catch (err) {
       const status = err.statusCode || 400;
       return res.status(status).json({
         ok: false,
-        error: redactSecrets(err.message || "Registration failed."),
+        error: redactSecrets(err.message || "Sign up failed."),
       });
     }
-  });
+  }
+
+  app.post("/api/auth/signup", authLimiter, handleEmailSignup);
+  app.post("/api/auth/register", authLimiter, handleEmailSignup);
 
   app.post("/api/auth/login", authLimiter, async (req, res) => {
     try {
@@ -185,10 +254,19 @@ function createApp() {
         return res.status(400).json({ ok: false, error: "Email and password are required." });
       }
       const userRow = await memory.findUserByEmail(email);
-      if (!userRow || !userRow.password_hash || !auth.verifyPassword(password, userRow.password_hash)) {
+      if (!userRow) {
         return res.status(401).json({ ok: false, error: "Invalid email or password." });
       }
-      return issueUserSession(res, req, userRow, 200);
+      if (!userRow.password_hash) {
+        return res.status(401).json({
+          ok: false,
+          error: "This account uses Google Sign-In. Click Continue with Google or use Forgot Password to set a password.",
+        });
+      }
+      if (!auth.verifyPassword(password, userRow.password_hash)) {
+        return res.status(401).json({ ok: false, error: "Invalid email or password." });
+      }
+      return await issueUserSession(res, req, userRow, 200);
     } catch (err) {
       return res.status(401).json({
         ok: false,
@@ -202,7 +280,7 @@ function createApp() {
       const idToken = String(req.body?.credential || req.body?.idToken || "").trim();
       const googleProfile = await auth.verifyGoogleIdToken(idToken);
       const user = await memory.upsertGoogleUser(googleProfile);
-      return issueUserSession(res, req, user, 200);
+      return await issueUserSession(res, req, user, 200);
     } catch (err) {
       return res.status(401).json({
         ok: false,
@@ -211,13 +289,74 @@ function createApp() {
     }
   });
 
-  app.get("/api/auth/me", (req, res) => {
+  app.post("/api/auth/forgot-password", authLimiter, async (req, res) => {
+    try {
+      const email = String(req.body?.email || "").trim().toLowerCase();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ ok: false, error: "Please enter a valid email address." });
+      }
+      const userRow = await memory.findUserByEmail(email);
+      if (userRow) {
+        const code = auth.generateSixDigitOtp();
+        const codeHash = auth.hashResetOtp(email, code);
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+        await memory.setUserPasswordResetOtp(email, { codeHash, expiresAt });
+        await sendPasswordResetOtpEmail(email, code).catch(() => {});
+      }
+      return res.json({
+        ok: true,
+        message: "If an account exists for that email, a 6-digit verification code has been sent.",
+      });
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        error: redactSecrets(err.message || "Could not process password reset request."),
+      });
+    }
+  });
+
+  app.post("/api/auth/reset-password", authLimiter, async (req, res) => {
+    try {
+      const email = String(req.body?.email || "").trim().toLowerCase();
+      const code = String(req.body?.code || req.body?.otp || "").trim();
+      const newPassword = String(req.body?.newPassword || req.body?.password || "");
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ ok: false, error: "Please enter a valid email address." });
+      }
+      if (!/^\d{6}$/.test(code)) {
+        return res.status(400).json({ ok: false, error: "Please enter the 6-digit verification code." });
+      }
+      const newPasswordHash = auth.hashPassword(newPassword);
+      await memory.resetUserPasswordWithOtp(email, {
+        code,
+        verifyOtpFn: auth.verifyResetOtpHash,
+        newPasswordHash,
+      });
+      return res.json({
+        ok: true,
+        message: "Password updated successfully! You can now sign in with your new password.",
+      });
+    } catch (err) {
+      const status = err.statusCode || 400;
+      return res.status(status).json({
+        ok: false,
+        error: redactSecrets(err.message || "Password reset failed."),
+      });
+    }
+  });
+
+  app.get("/api/auth/me", async (req, res) => {
     const token = auth.extractSessionTokenFromRequest(req);
     const user = auth.verifySessionToken(token);
     if (!user) {
       return res.status(401).json({ ok: false, error: "Not authenticated." });
     }
-    return res.json({ ok: true, user });
+    const cfg = await memory.getUserConfig(user.id, user.email).catch(() => null);
+    return res.json({
+      ok: true,
+      user,
+      onboarding_completed: Boolean(cfg?.onboarding_completed),
+    });
   });
 
   app.post("/api/auth/logout", (req, res) => {
@@ -536,7 +675,7 @@ function createApp() {
   // -------------------------------------------------------------------------
   // Theme 7 Requirement 4: Proactive Suggestions (Daily Plans & Reminders)
   // -------------------------------------------------------------------------
-  app.get("/api/suggestions/proactive", auth.requireAuth, async (req, res) => {
+  async function handleProactiveSuggestions(req, res) {
     try {
       const force = req.query.refresh === "1";
       const suggestions = await memory.generateProactiveSuggestions(req.user.id, { force });
@@ -544,7 +683,9 @@ function createApp() {
     } catch (err) {
       res.status(500).json({ ok: false, error: redactSecrets(err.message) });
     }
-  });
+  }
+  app.get("/api/suggestions/proactive", auth.requireAuth, handleProactiveSuggestions);
+  app.get("/api/suggestions", auth.requireAuth, handleProactiveSuggestions);
 
   app.post("/api/suggestions/:id/respond", auth.requireAuth, async (req, res) => {
     try {
@@ -584,4 +725,4 @@ if (require.main === module) {
   startServer();
 }
 
-module.exports = { createApp, startServer };
+module.exports = { createApp, startServer, setResetEmailSenderForTest };

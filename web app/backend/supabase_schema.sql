@@ -8,15 +8,31 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 -- 1. Authenticated Users (Google OAuth & Email/Password)
 CREATE TABLE IF NOT EXISTS public.users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  google_sub TEXT UNIQUE NOT NULL,
   email TEXT UNIQUE NOT NULL,
   name TEXT DEFAULT '',
+  password_hash TEXT,
+  auth_provider TEXT NOT NULL DEFAULT 'email',
+  google_sub TEXT UNIQUE,
   avatar_url TEXT DEFAULT '',
-  password_hash TEXT DEFAULT '',
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  reset_code_hash TEXT,
+  reset_code_expires_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 ALTER TABLE public.users
-  ADD COLUMN IF NOT EXISTS password_hash TEXT DEFAULT '';
+  ALTER COLUMN google_sub DROP NOT NULL;
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS password_hash TEXT;
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS auth_provider TEXT NOT NULL DEFAULT 'email';
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS reset_code_hash TEXT;
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS reset_code_expires_at TIMESTAMPTZ;
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+CREATE INDEX IF NOT EXISTS idx_users_email ON public.users(email);
+CREATE INDEX IF NOT EXISTS idx_users_google_sub ON public.users(google_sub);
 
 -- 2. Long-Term Personal Memories (per user_id)
 CREATE TABLE IF NOT EXISTS public.user_memories (

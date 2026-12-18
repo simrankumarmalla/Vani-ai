@@ -2134,3 +2134,80 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   font-size: 12.5px;
   line-height: 1.4;
 }
+
+.google-oauth-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 999px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.9), rgba(248, 250, 252, 0.72));
+  color: #1E293B;
+  font-family: var(--font-bubble);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9), 0 8px 20px -8px rgba(15, 23, 42, 0.16);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.google-oauth-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.95), 0 10px 24px -8px rgba(37, 99, 235, 0.24);
+}
+
+.google-oauth-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.auth-or-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.auth-or-divider::before,
+.auth-or-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgba(15, 23, 42, 0.14);
+}
+
+.auth-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.auth-mode-tab {
+  appearance: none;
+  border: none;
+  border-radius: calc(var(--btn-radius, 12px) * 1.3);
+  background: var(--lg-btn-fill);
+  color: var(--text-accent);
+  font-family: var(--font-bubble);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 8px 10px;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--glass-rim);
+  transition: background 180ms ease, color 180ms ease;
+}
+
+.auth-mode-tab.active {
+  background: var(--lg-accent-fill);
+  color: #FFFFFF;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+}

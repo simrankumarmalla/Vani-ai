@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { OAuth2Client } = require("google-auth-library");
 
@@ -135,7 +136,7 @@ function requireAuth(req, res, next) {
   if (!user) {
     return res.status(401).json({
       ok: false,
-      error: "Authentication required. Please sign in with Google.",
+      error: "Authentication required. Please sign in to continue.",
     });
   }
   req.user = user;
@@ -147,14 +148,21 @@ function hashPassword(password) {
   if (pwd.length < 6) {
     throw new Error("Password must be at least 6 characters.");
   }
-  const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(pwd, salt, 64).toString("hex");
-  return `scrypt$${salt}$${derived}`;
+  return bcrypt.hashSync(pwd, 10);
 }
 
 function verifyPassword(password, storedHash) {
   const pwd = String(password || "");
-  const parts = String(storedHash || "").split("$");
+  const hashStr = String(storedHash || "");
+  if (!pwd || !hashStr) return false;
+  if (hashStr.startsWith("$2a$") || hashStr.startsWith("$2b$") || hashStr.startsWith("$2y$")) {
+    try {
+      return bcrypt.compareSync(pwd, hashStr);
+    } catch {
+      return false;
+    }
+  }
+  const parts = hashStr.split("$");
   if (parts.length !== 3 || parts[0] !== "scrypt") return false;
   const [, salt, hexKey] = parts;
   if (!salt || !hexKey) return false;
@@ -168,6 +176,31 @@ function verifyPassword(password, storedHash) {
   }
 }
 
+function generateSixDigitOtp() {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+function hashResetOtp(email, code) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  const cleanCode = String(code || "").trim();
+  return crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(`vani-reset:${cleanEmail}:${cleanCode}`)
+    .digest("hex");
+}
+
+function verifyResetOtpHash(email, code, expectedHash) {
+  const cleanCode = String(code || "").trim();
+  const expected = String(expectedHash || "").trim();
+  if (!/^\d{6}$/.test(cleanCode) || !/^[0-9a-f]{64}$/i.test(expected)) return false;
+  const computed = hashResetOtp(email, cleanCode);
+  try {
+    return crypto.timingSafeEqual(Buffer.from(computed, "hex"), Buffer.from(expected, "hex"));
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
   SESSION_COOKIE_NAME,
   getGoogleClientId,
@@ -175,6 +208,9 @@ module.exports = {
   verifyGoogleIdToken,
   hashPassword,
   verifyPassword,
+  generateSixDigitOtp,
+  hashResetOtp,
+  verifyResetOtpHash,
   signSessionToken,
   verifySessionToken,
   extractSessionTokenFromRequest,

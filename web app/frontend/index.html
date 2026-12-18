@@ -484,42 +484,96 @@
     </div>
   </div>
 
-  <!-- Liquid Glass Public Sign-In & Registration Screen (No Lock Screen) -->
+  <!-- Luminous Liquid Glass Gemini-Style Sign Up / Sign In Overlay -->
   <div class="auth-overlay" id="googleLoginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
     <div class="auth-card">
       <div class="auth-badge" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
       </div>
-      <h2 class="auth-title" id="loginTitle">VANI — Personal Assistant</h2>
-      <p class="auth-subtitle" id="loginSubtitle">Sign in or create your free account to access your custom tone, modes, Quick Apps, memories, and goals.</p>
+      <h2 class="auth-title" id="loginTitle">Welcome to Vani</h2>
+      <p class="auth-subtitle" id="loginSubtitle">Create your personal AI account or sign in to continue across devices.</p>
 
-      <div class="auth-mode-tabs" role="tablist" aria-label="Authentication mode">
-        <button type="button" class="auth-mode-tab active" id="authTabLogin" role="tab" aria-selected="true">Sign In</button>
-        <button type="button" class="auth-mode-tab" id="authTabRegister" role="tab" aria-selected="false">Create Account</button>
-      </div>
+      <div class="auth-error hidden" id="loginErrorMsg" role="alert"></div>
+      <div class="auth-success hidden" id="loginSuccessMsg" role="status"></div>
 
-      <div class="auth-error hidden" id="loginErrorMsg"></div>
-
-      <form id="emailAuthForm" class="sec-form-stack" novalidate>
-        <div id="authNameWrap" class="hidden">
-          <input type="text" id="authNameInput" class="msg-input" style="width:100%;" maxlength="80" placeholder="Your name (e.g., Alex)" autocomplete="name" />
-        </div>
-        <input type="email" id="authEmailInput" class="msg-input" placeholder="Email address" autocomplete="email" required />
-        <div class="auth-input-wrap">
-          <input type="password" id="authPasswordInput" class="msg-input" placeholder="Password (min 6 characters)" autocomplete="current-password" required />
-          <button type="button" class="eye-toggle-btn" id="btnAuthPassToggle" aria-label="Show password">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+      <div id="authMainView">
+        <!-- Prominent Continue with Google OAuth 2.0 -->
+        <div id="googleButtonShell" class="google-button-shell">
+          <div id="googleSignInBtnWrap" class="google-btn-wrap hidden"></div>
+          <button type="button" class="google-oauth-btn" id="btnGoogleContinue">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-8.97Z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+              <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+            </svg>
+            <span>Continue with Google</span>
           </button>
         </div>
-        <div id="authPasswordConfirmWrap" class="hidden">
-          <input type="password" id="authPasswordConfirmInput" class="msg-input" style="width:100%;" placeholder="Confirm password" autocomplete="new-password" />
-        </div>
-        <button type="submit" class="auth-btn-primary" id="btnAuthSubmit">Sign In</button>
-        <button type="button" class="auth-link-btn" id="btnAuthSwitchHint">New user? Create account &amp; set your password</button>
-      </form>
 
-      <div class="auth-or-divider hidden" id="authGoogleDivider"><span>or</span></div>
-      <div id="googleSignInBtnWrap" class="google-btn-wrap hidden"></div>
+        <div class="auth-or-divider" id="authGoogleDivider"><span>or</span></div>
+
+        <!-- Sign Up First, Switch to Sign In -->
+        <div class="auth-mode-tabs" role="tablist" aria-label="Authentication mode">
+          <button type="button" class="auth-mode-tab active" id="authTabRegister" role="tab" aria-selected="true">Sign Up</button>
+          <button type="button" class="auth-mode-tab" id="authTabLogin" role="tab" aria-selected="false">Sign In</button>
+        </div>
+
+        <form id="emailAuthForm" class="sec-form-stack" novalidate>
+          <div id="authNameWrap">
+            <input type="text" id="authNameInput" class="msg-input" style="width:100%;" maxlength="80" placeholder="Full name (e.g., Alex Rivera)" autocomplete="name" />
+          </div>
+          <input type="email" id="authEmailInput" class="msg-input" placeholder="Email address" autocomplete="email" required />
+          <div class="auth-input-wrap">
+            <input type="password" id="authPasswordInput" class="msg-input" placeholder="Password (min 6 characters)" autocomplete="new-password" required />
+            <button type="button" class="eye-toggle-btn" id="btnAuthPassToggle" aria-label="Show password">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <div id="authPasswordStrengthWrap" class="auth-strength-wrap">
+            <div class="auth-strength-bar"><span id="authStrengthFill"></span></div>
+            <span class="auth-strength-text" id="authStrengthText">At least 6 characters</span>
+          </div>
+          <div id="authPasswordConfirmWrap">
+            <input type="password" id="authPasswordConfirmInput" class="msg-input" style="width:100%;" placeholder="Confirm password" autocomplete="new-password" />
+          </div>
+          <div id="authForgotRow" class="auth-forgot-row hidden">
+            <button type="button" class="auth-link-btn" id="btnAuthForgot">Forgot Password?</button>
+          </div>
+          <button type="submit" class="auth-btn-primary" id="btnAuthSubmit">
+            <span class="btn-spinner hidden" id="authSubmitSpinner" aria-hidden="true"></span>
+            <span id="authSubmitLabel">Create Account</span>
+          </button>
+          <button type="button" class="auth-link-btn" id="btnAuthSwitchHint">Already have an account? Sign In</button>
+        </form>
+      </div>
+
+      <!-- Inline Forgot Password & 6-Digit OTP Reset Flow -->
+      <div id="forgotPasswordView" class="sec-form-stack hidden">
+        <div id="forgotStepRequest" class="sec-form-stack">
+          <input type="email" id="forgotEmailInput" class="msg-input" placeholder="Enter your account email" autocomplete="email" />
+          <button type="button" class="auth-btn-primary" id="btnSendResetOtp">
+            <span class="btn-spinner hidden" id="forgotSendSpinner" aria-hidden="true"></span>
+            <span>Send 6-Digit Code</span>
+          </button>
+        </div>
+        <div id="forgotStepVerify" class="sec-form-stack hidden">
+          <input type="text" id="resetOtpInput" class="msg-input" placeholder="Enter 6-digit verification code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
+          <div class="auth-input-wrap">
+            <input type="password" id="resetNewPassInput" class="msg-input" placeholder="New password (min 6 characters)" autocomplete="new-password" />
+            <button type="button" class="eye-toggle-btn" id="btnResetPassToggle" aria-label="Show new password">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <input type="password" id="resetConfirmPassInput" class="msg-input" placeholder="Confirm new password" autocomplete="new-password" />
+          <button type="button" class="auth-btn-primary" id="btnConfirmResetPass">
+            <span class="btn-spinner hidden" id="forgotResetSpinner" aria-hidden="true"></span>
+            <span>Reset Password</span>
+          </button>
+        </div>
+        <button type="button" class="auth-link-btn" id="btnAlreadyHaveCode">I already have a 6-digit code</button>
+        <button type="button" class="auth-link-btn" id="btnBackToAuth">Back to Sign In</button>
+      </div>
     </div>
   </div>
 

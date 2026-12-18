@@ -495,6 +495,7 @@ async function handleRequest(req, res) {
       try {
         const body = await readJsonBody(req);
         const result = auth.setupPassword(body.password, {
+          recoveryEmail: body.recoveryEmail,
           securityQuestion: body.securityQuestion,
           securityAnswer: body.securityAnswer,
         });

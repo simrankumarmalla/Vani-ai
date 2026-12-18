@@ -3652,6 +3652,14 @@
       });
     }
     setLockError(infoMsg || "");
+    const lockTabsWrap = $("lockAuthTabsWrap");
+    if (lockTabsWrap) {
+      lockTabsWrap.classList.toggle("hidden", mode === "recover" || mode === "recovery_created");
+    }
+    $("lockTabSetup")?.classList.toggle("active", mode === "setup");
+    $("lockTabUnlock")?.classList.toggle("active", mode === "unlock");
+    $("lockTabSetup")?.setAttribute("aria-selected", String(mode === "setup"));
+    $("lockTabUnlock")?.setAttribute("aria-selected", String(mode === "unlock"));
     lockUnlockView.classList.toggle("hidden", mode !== "unlock");
     lockSetupView.classList.toggle("hidden", mode !== "setup");
     lockRecoveryCreatedView.classList.toggle("hidden", mode !== "recovery_created");
@@ -3663,8 +3671,8 @@
     }
 
     if (mode === "setup") {
-      lockSubtitle.textContent = "Create your account password (min 8 chars, spaces & Unicode supported).";
-      $("setupPassInput")?.focus();
+      lockSubtitle.textContent = "Create your personal AI account or sign in to continue.";
+      $("setupEmailInput")?.focus();
     } else if (mode === "recover") {
       const hasSQ = Boolean(latestAuthStatus.hasSecurityQuestion && latestAuthStatus.securityQuestion);
       const qHint = $("recoverQuestionMethodHint");
@@ -3683,8 +3691,8 @@
     } else if (mode === "recovery_created") {
       lockSubtitle.textContent = "Password saved! Keep this one-time Recovery Code safe before continuing.";
     } else {
-      lockSubtitle.textContent = "Enter your password to sign in to Vani.";
-      $("lockPasswordInput")?.focus();
+      lockSubtitle.textContent = "Sign in with your email and password to continue.";
+      $("lockEmailInput")?.focus();
     }
     syncThemeAttributes();
   }
@@ -3705,7 +3713,12 @@
   async function submitUnlock() {
     stopLockFaceScan();
     setLockError("");
+    const email = ($("lockEmailInput")?.value || "").trim().toLowerCase();
     const password = $("lockPasswordInput").value;
+    if (!email) {
+      setLockError("Please enter your email address.");
+      return;
+    }
     if (!password) {
       setLockError("Please enter your password.");
       return;
@@ -3713,7 +3726,7 @@
     const res = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ email, password }),
     });
     const data = await res.json();
     if (!res.ok || !data.ok) {
@@ -3730,8 +3743,13 @@
 
   async function submitFirstSetup() {
     setLockError("");
+    const recoveryEmail = ($("setupEmailInput")?.value || "").trim().toLowerCase();
     const password = $("setupPassInput").value;
     const confirm = $("setupConfirmInput").value;
+    if (!recoveryEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recoveryEmail)) {
+      setLockError("Please enter a valid email address.");
+      return;
+    }
     if (password !== confirm) {
       setLockError("Passwords do not match.");
       return;
@@ -3741,6 +3759,7 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         password,
+        recoveryEmail,
         securityQuestion: $("setupSecQInput").value.trim(),
         securityAnswer: $("setupSecAInput").value,
       }),
@@ -3816,6 +3835,15 @@
     showLockScreen("recovery_created");
   }
 
+  $("lockTabSetup")?.addEventListener("click", () => showLockScreen("setup"));
+  $("lockTabUnlock")?.addEventListener("click", () => showLockScreen("unlock"));
+  $("btnLockGoogle")?.addEventListener("click", () => {
+    setLockError("Google OAuth runs on the Cloud Web App (Vercel + Render). Use Email & Password below on this desktop client.");
+  });
+  ["lockEmailInput", "lockPasswordInput", "setupEmailInput", "setupPassInput", "setupConfirmInput"]
+    .forEach((id) => {
+      $(id)?.addEventListener("input", () => setLockError(""));
+    });
   $("btnLockUnlock").addEventListener("click", submitUnlock);
   $("lockPasswordInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") submitUnlock();
@@ -4216,12 +4244,12 @@
         showLockScreen("setup");
       } else {
         showLockScreen(
-          "unlock",
+          "setup",
           data.lockedOut ? `Too many attempts. Locked for ${data.retryAfterSeconds}s.` : ""
         );
       }
     } catch {
-      showLockScreen("unlock", "Connecting to local Vani security gate...");
+      showLockScreen("setup");
     }
   }
 
