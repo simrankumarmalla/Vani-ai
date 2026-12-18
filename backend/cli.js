@@ -1,10 +1,21 @@
+const path = require("path");
+
+const _isCloudHost =
+  String(process.env.RENDER || "").toLowerCase() === "true" ||
+  (Boolean(process.env.PORT) && process.platform === "linux" && !process.stdin.isTTY);
+
+if (require.main === module && _isCloudHost) {
+  console.log("[Vani] Cloud environment detected -> starting web app/backend/server.js");
+  require(path.resolve(__dirname, "..", "web app", "backend", "server.js")).startServer();
+  return;
+}
+
 require("./env");
 const crypto = require("crypto");
 const { execFileSync, spawn } = require("child_process");
 const fs = require("fs");
 const http = require("http");
 const os = require("os");
-const path = require("path");
 const readline = require("readline");
 const auth = require("./auth");
 const brain = require("./brain");
