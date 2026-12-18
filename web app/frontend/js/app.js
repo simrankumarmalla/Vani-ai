@@ -9,6 +9,12 @@
 
   let sessionBearerToken = "";
   let currentUser = null;
+  let userConfig = null;
+  let customModes = [
+    { id: "mode_1", label: "Study", theme: "blue", tone: "Clear, focused, encouraging" },
+    { id: "mode_2", label: "Life Partner", theme: "pink", tone: "Warm, affectionate, attentive" },
+  ];
+  let activeModeIndex = 0;
   let currentMood = "study";
   let isMuted = false;
   let isMoodMorphing = false;
@@ -48,8 +54,10 @@
   const pillCloud = $("pillCloud");
   const pillBattery = $("pillBattery");
   const btnMood = $("btnMood");
+  const moodBtnLabel = $("moodBtnLabel");
   const btnTopMenu = $("btnTopMenu");
   const topMenuPopover = $("topMenuPopover");
+  const btnOpenConfigSettings = $("btnOpenConfigSettings");
   const btnSettings = $("btnSettings");
   const btnOpenGoalsMenu = $("btnOpenGoalsMenu");
   const btnQuickApps = $("btnQuickApps");
@@ -58,6 +66,7 @@
   const menuUserAvatar = $("menuUserAvatar");
   const menuUserName = $("menuUserName");
   const menuUserEmail = $("menuUserEmail");
+  const thinkingTextEl = document.querySelector("#thinkingBar .thinking-text");
 
   const chatScroll = $("chatScroll");
   const entryMsg = $("entryMsg");
@@ -87,13 +96,57 @@
 
   const settingsModal = $("settingsModal");
   const quickAppsModal = $("quickAppsModal");
+  const quickAppsGrid = $("quickAppsGrid");
+  const btnOpenAllQuickApps = $("btnOpenAllQuickApps");
+  const btnQuickAppsEdit = $("btnQuickAppsEdit");
   const tabBtnMemories = $("tabBtnMemories");
   const tabBtnGoals = $("tabBtnGoals");
   const tabBtnProactive = $("tabBtnProactive");
+  const tabBtnAgentSettings = $("tabBtnAgentSettings");
   const tabBodyMemories = $("tabBodyMemories");
   const tabBodyGoals = $("tabBodyGoals");
   const tabBodyProactive = $("tabBodyProactive");
+  const tabBodyAgentSettings = $("tabBodyAgentSettings");
   const modalTabCaption = $("modalTabCaption");
+
+  const cfgSubTabPersona = $("cfgSubTabPersona");
+  const cfgSubTabModes = $("cfgSubTabModes");
+  const cfgSubTabApps = $("cfgSubTabApps");
+  const cfgPanelPersona = $("cfgPanelPersona");
+  const cfgPanelModes = $("cfgPanelModes");
+  const cfgPanelApps = $("cfgPanelApps");
+  const cfgAgentName = $("cfgAgentName");
+  const cfgUserNickname = $("cfgUserNickname");
+  const cfgTonePrompt = $("cfgTonePrompt");
+  const cfgModesList = $("cfgModesList");
+  const btnCfgAddMode = $("btnCfgAddMode");
+  const cfgNewAppName = $("cfgNewAppName");
+  const cfgNewAppUrl = $("cfgNewAppUrl");
+  const btnCfgAddApp = $("btnCfgAddApp");
+  const cfgQuickAppsList = $("cfgQuickAppsList");
+  const cfgSaveFeedback = $("cfgSaveFeedback");
+  const btnCfgReset = $("btnCfgReset");
+  const btnCfgSave = $("btnCfgSave");
+
+  const onboardingModal = $("onboardingModal");
+  const onbStepIndicator = $("onbStepIndicator");
+  const onbProgressFill = $("onbProgressFill");
+  const onbErrorMsg = $("onbErrorMsg");
+  const onbStep1 = $("onbStep1");
+  const onbStep2 = $("onbStep2");
+  const onbStep3 = $("onbStep3");
+  const onbAgentName = $("onbAgentName");
+  const onbUserNickname = $("onbUserNickname");
+  const onbTonePrompt = $("onbTonePrompt");
+  const onbModesList = $("onbModesList");
+  const btnOnbAddMode = $("btnOnbAddMode");
+  const onbNewAppName = $("onbNewAppName");
+  const onbNewAppUrl = $("onbNewAppUrl");
+  const btnOnbAddApp = $("btnOnbAddApp");
+  const onbQuickAppsList = $("onbQuickAppsList");
+  const btnOnbBack = $("btnOnbBack");
+  const btnOnbNext = $("btnOnbNext");
+  const btnOnbFinish = $("btnOnbFinish");
 
   const memCategoryFilter = $("memCategoryFilter");
   const memSearchInput = $("memSearchInput");
@@ -150,9 +203,28 @@
   let cachedMemories = [];
   let editingMemoryId = null;
 
+  function getActiveMode() {
+    return customModes[activeModeIndex] || customModes[0] || {
+      id: "mode_1",
+      label: "Study",
+      theme: "blue",
+      tone: "Clear, focused, encouraging",
+    };
+  }
+
+  function getAgentName() {
+    return String(userConfig?.agent_name || "VANI").trim() || "VANI";
+  }
+
+  function getUserDisplayName() {
+    const nick = String(userConfig?.user_nickname || "").trim();
+    if (nick) return nick;
+    return currentUser?.name || "You";
+  }
+
   function setVaniStatus(label) {
-    brandStatus.textContent = "VANI";
-    avatarStateLabel.textContent = label;
+    if (brandStatus) brandStatus.textContent = getAgentName();
+    if (avatarStateLabel) avatarStateLabel.textContent = label;
   }
 
   let autoScrollRaf = null;
@@ -202,25 +274,29 @@
     const show = thinkingCount > 0;
     thinkingBar.classList.toggle("hidden", !show);
     thinkingBar.dataset.indicator = currentMood === "partner" ? "heart" : "book";
+    if (thinkingTextEl) thinkingTextEl.textContent = `${getAgentName()} is thinking...`;
     window.vaniAvatar?.setThinking(show);
     syncComposerState();
     scrollChatToBottom(false);
     setVaniStatus(show ? "Thinking..." : (handsFreeActive ? "Listening" : "Online"));
   }
 
-  const modeChats = { study: [], partner: [] };
-  function addChatBubble(sender, message, isVani = true, mood = currentMood) {
+  let modeChats = {};
+  function addChatBubble(sender, message, isVani = true, modeId = getActiveMode().id) {
     const cleanMsg = String(message || "").trim();
     if (!cleanMsg) return;
-    modeChats[mood].push({ sender: isVani ? "VANI" : sender, message: cleanMsg, isVani });
-    if (mood !== currentMood) return;
+    const key = modeId || "mode_1";
+    if (!Array.isArray(modeChats[key])) modeChats[key] = [];
+    const displaySender = isVani ? getAgentName() : (sender || getUserDisplayName());
+    modeChats[key].push({ sender: displaySender, message: cleanMsg, isVani });
+    if (key !== getActiveMode().id) return;
     const row = document.createElement("div");
     row.className = `chat-row ${isVani ? "vani" : "simran"}`;
     const bubble = document.createElement("div");
     bubble.className = "chat-bubble";
     const hdr = document.createElement("div");
     hdr.className = "bubble-header";
-    hdr.textContent = isVani ? "VANI" : (sender || currentUser?.name || "You");
+    hdr.textContent = displaySender;
     const body = document.createElement("div");
     body.className = "bubble-body";
     body.textContent = cleanMsg;
@@ -237,14 +313,18 @@
     scrollChatToBottom(true);
   }
 
-  function renderChatForMode(mood) {
+  function renderChatForMode(modeId = getActiveMode().id) {
     chatScroll.innerHTML = "";
-    const list = modeChats[mood] || [];
+    const active = customModes.find((m) => m.id === modeId) || getActiveMode();
+    const key = active.id || "mode_1";
+    const list = modeChats[key] || [];
     if (!list.length) {
-      const greeting = mood === "study"
-        ? "Study Buddy ready! Share your goals, habits, or coding questions."
-        : "Welcome back! Tell me what is on your mind today.";
-      addChatBubble("VANI", greeting, true, mood);
+      const nick = String(userConfig?.user_nickname || "").trim();
+      const greetTarget = nick ? `, ${nick}` : "";
+      const greeting = active.theme === "pink"
+        ? `Hey${greetTarget}! ${active.label} mode is ready. Tell me what is on your mind today.`
+        : `${active.label} mode ready${greetTarget}! Share your goals, habits, or questions.`;
+      addChatBubble(getAgentName(), greeting, true, key);
       return;
     }
     for (const item of list) {
@@ -254,7 +334,7 @@
       bubble.className = "chat-bubble";
       const hdr = document.createElement("div");
       hdr.className = "bubble-header";
-      hdr.textContent = item.sender;
+      hdr.textContent = item.isVani ? getAgentName() : (item.sender || getUserDisplayName());
       const body = document.createElement("div");
       body.className = "bubble-body";
       body.textContent = item.message;
@@ -283,7 +363,8 @@
     if (!words || !words.length) {
       const s = document.createElement("span");
       s.className = "word-upcoming";
-      s.textContent = "Waiting for your voice, my sweet Simran...";
+      const nick = String(userConfig?.user_nickname || "").trim();
+      s.textContent = nick ? `Waiting for your voice, ${nick}...` : "Waiting for your voice...";
       captionWords.appendChild(s);
       return;
     }
@@ -398,7 +479,7 @@
       const res = await authFetch("/api/speak", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, tone, mood: currentMood }),
+        body: JSON.stringify({ text, tone, mood: currentMood, modeId: getActiveMode().id }),
         signal: ctrl.signal,
       });
       if (res.ok && res.headers.get("Content-Type")?.includes("audio")) {
@@ -465,6 +546,19 @@
     syncComposerState();
   }
 
+  function openQuickAppsListInBrowser(apps) {
+    const list = Array.isArray(apps) ? apps : [];
+    let opened = 0;
+    list.forEach((app, idx) => {
+      if (!app?.url || !/^https?:\/\//i.test(app.url)) return;
+      opened += 1;
+      setTimeout(() => {
+        try { window.open(app.url, "_blank", "noopener,noreferrer"); } catch {}
+      }, idx * 200);
+    });
+    return opened;
+  }
+
   // Send message handler
   async function sendMessage() {
     if (isResponseBusy()) return;
@@ -473,12 +567,24 @@
     if (!text && !att) return;
     ensureAudioUnlocked();
 
+    const active = getActiveMode();
+    const turnModeId = active.id;
     const turnMood = currentMood;
     const myEpoch = responseEpoch;
     entryMsg.value = "";
     attachedFile = null;
     attachChip.classList.add("hidden");
-    addChatBubble(currentUser?.name || "You", text || `[Attached ${att.name}]`, false, turnMood);
+    addChatBubble(getUserDisplayName(), text || `[Attached ${att.name}]`, false, turnModeId);
+
+    if (/^(?:please\s+)?(?:open|launch)\s+all(?:\s+quick)?\s+apps\b/i.test(text) && !att) {
+      const apps = Array.isArray(userConfig?.quick_apps) ? userConfig.quick_apps : [];
+      const opened = openQuickAppsListInBrowser(apps);
+      const reply = opened
+        ? `Done! Opening all ${opened} of your Quick Apps (${apps.map((a) => a.name).join(", ")}).`
+        : "You do not have any Quick Apps configured yet. Open Settings -> Quick Apps to add your links!";
+      addChatBubble(getAgentName(), reply, true, turnModeId);
+      return;
+    }
 
     pushThinking(1);
     activeTurnAbort = new AbortController();
@@ -486,14 +592,20 @@
       const res = await authFetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, mood: turnMood, attachment: att, speak: !isMuted }),
+        body: JSON.stringify({
+          text,
+          mood: turnMood,
+          modeId: turnModeId,
+          attachment: att,
+          speak: !isMuted,
+        }),
         signal: activeTurnAbort.signal,
       });
       const data = await res.json();
       pushThinking(-1);
       if (myEpoch !== responseEpoch) return;
       const reply = data.reply || "I am right here with you!";
-      addChatBubble("VANI", reply, true, turnMood);
+      addChatBubble(getAgentName(), reply, true, turnModeId);
       if (!isMuted && data.audioBase64) {
         await playVoiceReply(
           reply,
@@ -508,7 +620,7 @@
     } catch (err) {
       pushThinking(-1);
       if (err?.name !== "AbortError") {
-        addChatBubble("VANI", `Could not reach backend: ${err.message}`, true, turnMood);
+        addChatBubble(getAgentName(), `Could not reach backend: ${err.message}`, true, turnModeId);
       }
     }
   }
@@ -697,20 +809,68 @@
   }
   initAmbientBackgrounds();
 
-  btnMood.addEventListener("click", () => {
-    if (isMoodMorphing) return;
-    isMoodMorphing = true;
-    currentMood = currentMood === "partner" ? "study" : "partner";
+  const moodWaveCurtain = $("moodWaveCurtain");
+
+  function setMoodVisualButton(modeObj) {
+    if (!btnMood) return;
+    const isPink = modeObj?.theme === "pink";
+    const iconSvg = isPink ? SVG_ICONS.heart : SVG_ICONS.book;
+    const labelTxt = String(modeObj?.label || (isPink ? "Life Partner" : "Study")).trim();
+    btnMood.innerHTML = `${iconSvg}<span class="mood-btn-label" id="moodBtnLabel"></span>`;
+    const lblEl = btnMood.querySelector(".mood-btn-label");
+    if (lblEl) lblEl.textContent = labelTxt;
+    btnMood.setAttribute("aria-label", `Switch Mode (${labelTxt})`);
+  }
+
+  function triggerMoodWave(targetThemeMood) {
+    if (!moodWaveCurtain || !btnMood) return;
+    const rect = btnMood.getBoundingClientRect();
+    moodWaveCurtain.style.left = `${rect.left + rect.width / 2}px`;
+    moodWaveCurtain.style.top = `${rect.top + rect.height / 2}px`;
+    moodWaveCurtain.classList.remove("hidden", "is-active", "wave-to-partner", "wave-to-study");
+    moodWaveCurtain.classList.add(targetThemeMood === "partner" ? "wave-to-partner" : "wave-to-study");
+    void moodWaveCurtain.offsetWidth;
+    moodWaveCurtain.classList.add("is-active");
+    document.documentElement.setAttribute("data-morphing", "true");
+    setTimeout(() => {
+      moodWaveCurtain.classList.remove("is-active");
+      moodWaveCurtain.classList.add("hidden");
+      document.documentElement.removeAttribute("data-morphing");
+    }, 4050);
+  }
+
+  function applyActiveModeState(index, { morph = false } = {}) {
+    if (!customModes.length) {
+      customModes = [{ id: "mode_1", label: "Study", theme: "blue", tone: "Clear, focused, encouraging" }];
+    }
+    activeModeIndex = ((index % customModes.length) + customModes.length) % customModes.length;
+    const mode = getActiveMode();
+    const nextMood = mode.theme === "pink" ? "partner" : "study";
+    const themeChanged = nextMood !== currentMood;
+    currentMood = nextMood;
+    if (morph && themeChanged) triggerMoodWave(nextMood);
     document.documentElement.setAttribute("data-mood", currentMood);
     document.documentElement.setAttribute("data-theme", currentMood);
-    btnMood.innerHTML = currentMood === "study" ? SVG_ICONS.book : SVG_ICONS.heart;
-    renderChatForMode(currentMood);
+    setMoodVisualButton(mode);
+    if (thinkingBar) {
+      thinkingBar.dataset.indicator = currentMood === "partner" ? "heart" : "book";
+    }
+    renderChatForMode(mode.id);
+  }
+
+  btnMood.addEventListener("click", () => {
+    if (isMoodMorphing || customModes.length === 0) return;
+    isMoodMorphing = true;
+    const nextIdx = customModes.length > 1 ? (activeModeIndex + 1) % customModes.length : 0;
+    const prevTheme = currentMood;
+    applyActiveModeState(nextIdx, { morph: true });
+    const mode = getActiveMode();
     authFetch("/api/mood", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mood: currentMood }),
+      body: JSON.stringify({ mood: currentMood, modeId: mode.id }),
     }).catch(() => {});
-    setTimeout(() => { isMoodMorphing = false; }, 600);
+    setTimeout(() => { isMoodMorphing = false; }, prevTheme !== currentMood ? 650 : 250);
   });
 
   // Top-right Three-Dot Menu
@@ -727,25 +887,55 @@
   });
 
   // -------------------------------------------------------------------------
-  // Theme 7 Agent Modal: Memories CRUD + Goals/Progress + Proactive Plans
+  // Theme 7 Agent Modal: Memories CRUD + Goals + Proactive Plans + Settings
   // -------------------------------------------------------------------------
-  function switchAgentTab(tab) {
+  function switchConfigSubTab(sub = "persona") {
+    cfgSubTabPersona?.classList.toggle("active", sub === "persona");
+    cfgSubTabModes?.classList.toggle("active", sub === "modes");
+    cfgSubTabApps?.classList.toggle("active", sub === "apps");
+    cfgPanelPersona?.classList.toggle("hidden", sub !== "persona");
+    cfgPanelModes?.classList.toggle("hidden", sub !== "modes");
+    cfgPanelApps?.classList.toggle("hidden", sub !== "apps");
+  }
+  cfgSubTabPersona?.addEventListener("click", () => switchConfigSubTab("persona"));
+  cfgSubTabModes?.addEventListener("click", () => switchConfigSubTab("modes"));
+  cfgSubTabApps?.addEventListener("click", () => switchConfigSubTab("apps"));
+
+  function switchAgentTab(tab, { subTab = null } = {}) {
     tabBtnMemories.classList.toggle("accent", tab === "memories");
     tabBtnGoals.classList.toggle("accent", tab === "goals");
     tabBtnProactive.classList.toggle("accent", tab === "proactive");
+    tabBtnAgentSettings?.classList.toggle("accent", tab === "settings");
     tabBodyMemories.classList.toggle("hidden", tab !== "memories");
     tabBodyGoals.classList.toggle("hidden", tab !== "goals");
     tabBodyProactive.classList.toggle("hidden", tab !== "proactive");
+    tabBodyAgentSettings?.classList.toggle("hidden", tab !== "settings");
     modalTabCaption.textContent =
-      tab === "goals" ? "Goals & Adaptive Progress" : tab === "proactive" ? "Proactive Daily Plans" : "Memory Manager";
+      tab === "goals"
+        ? "Goals & Adaptive Progress"
+        : tab === "proactive"
+          ? "Proactive Daily Plans"
+          : tab === "settings"
+            ? "Persona, Modes & Quick Apps"
+            : "Memory Manager";
     if (tab === "memories") refreshMemories();
     if (tab === "goals") refreshGoals();
     if (tab === "proactive") refreshProactiveSuggestions();
+    if (tab === "settings") {
+      populateSettingsForm(userConfig);
+      if (subTab) switchConfigSubTab(subTab);
+    }
   }
 
   tabBtnMemories.addEventListener("click", () => switchAgentTab("memories"));
   tabBtnGoals.addEventListener("click", () => switchAgentTab("goals"));
   tabBtnProactive.addEventListener("click", () => switchAgentTab("proactive"));
+  tabBtnAgentSettings?.addEventListener("click", () => switchAgentTab("settings"));
+  btnOpenConfigSettings?.addEventListener("click", () => {
+    setTopMenuOpen(false);
+    settingsModal.classList.remove("hidden");
+    switchAgentTab("settings", { subTab: "persona" });
+  });
   btnSettings.addEventListener("click", () => {
     setTopMenuOpen(false);
     settingsModal.classList.remove("hidden");
@@ -758,11 +948,481 @@
   });
   btnQuickApps.addEventListener("click", () => {
     setTopMenuOpen(false);
+    renderQuickAppsGrid(userConfig?.quick_apps || []);
     quickAppsModal.classList.remove("hidden");
+  });
+  btnOpenAllQuickApps?.addEventListener("click", () => {
+    openQuickAppsListInBrowser(userConfig?.quick_apps || []);
+  });
+  btnQuickAppsEdit?.addEventListener("click", () => {
+    quickAppsModal.classList.add("hidden");
+    settingsModal.classList.remove("hidden");
+    switchAgentTab("settings", { subTab: "apps" });
   });
   document.querySelectorAll("[data-close]").forEach((b) => {
     b.addEventListener("click", () => $(b.dataset.close)?.classList.add("hidden"));
   });
+
+  // Shared Safe Helpers for Quick Apps Grid, Mode Editor & Onboarding
+  function sanitizeDraftWebUrl(rawUrl) {
+    const trimmed = String(rawUrl || "").trim();
+    if (!trimmed) throw new Error("Quick App URL cannot be empty.");
+    const candidate = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : /^[a-z0-9.-]+\.[a-z]{2,}/i.test(trimmed)
+        ? `https://${trimmed}`
+        : trimmed;
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("URL must start with http:// or https://");
+    }
+    return parsed.toString();
+  }
+
+  function renderQuickAppsGrid(apps = []) {
+    if (!quickAppsGrid) return;
+    quickAppsGrid.innerHTML = "";
+    const list = Array.isArray(apps) ? apps : [];
+    if (!list.length) {
+      const empty = document.createElement("div");
+      empty.className = "memory-paragraph";
+      empty.textContent = "No Quick Apps configured yet. Click Edit Apps to add your favorites.";
+      quickAppsGrid.appendChild(empty);
+      return;
+    }
+    list.forEach((app, idx) => {
+      let safeHref = "";
+      try { safeHref = sanitizeDraftWebUrl(app.url); } catch { return; }
+      const link = document.createElement("a");
+      link.className = `quick-app-pill${idx === 0 ? " accent" : ""}`;
+      link.href = safeHref;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.innerHTML = `<svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`;
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "quick-app-name";
+      nameSpan.textContent = app.name || "App";
+      link.appendChild(nameSpan);
+      quickAppsGrid.appendChild(link);
+    });
+  }
+
+  function renderModesEditorList(containerEl, modesDraft, onUpdate) {
+    if (!containerEl) return;
+    containerEl.innerHTML = "";
+    modesDraft.forEach((mode, idx) => {
+      const row = document.createElement("div");
+      row.className = "cfg-item-row";
+
+      const grid = document.createElement("div");
+      grid.className = "cfg-mode-grid";
+
+      const labelInput = document.createElement("input");
+      labelInput.type = "text";
+      labelInput.className = "msg-input";
+      labelInput.maxLength = 32;
+      labelInput.value = mode.label || "";
+      labelInput.placeholder = "Mode label (e.g., Work, Study)";
+      labelInput.addEventListener("input", () => { mode.label = labelInput.value; });
+
+      const themeSel = document.createElement("select");
+      themeSel.className = "msg-input";
+      [
+        { value: "blue", text: "Blue Theme" },
+        { value: "pink", text: "Pink Theme" },
+      ].forEach((opt) => {
+        const o = document.createElement("option");
+        o.value = opt.value;
+        o.textContent = opt.text;
+        if ((mode.theme || "blue") === opt.value) o.selected = true;
+        themeSel.appendChild(o);
+      });
+      themeSel.addEventListener("change", () => { mode.theme = themeSel.value; });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "lock-btn-secondary proactive-btn";
+      delBtn.textContent = "Remove";
+      delBtn.disabled = modesDraft.length <= 1;
+      delBtn.addEventListener("click", () => {
+        if (modesDraft.length <= 1) return;
+        modesDraft.splice(idx, 1);
+        onUpdate();
+      });
+
+      grid.appendChild(labelInput);
+      grid.appendChild(themeSel);
+      grid.appendChild(delBtn);
+
+      const toneInput = document.createElement("input");
+      toneInput.type = "text";
+      toneInput.className = "msg-input";
+      toneInput.maxLength = 240;
+      toneInput.value = mode.tone || "";
+      toneInput.placeholder = "Mode-specific tone & style...";
+      toneInput.addEventListener("input", () => { mode.tone = toneInput.value; });
+
+      row.appendChild(grid);
+      row.appendChild(toneInput);
+      containerEl.appendChild(row);
+    });
+  }
+
+  function renderQuickAppsEditorList(containerEl, appsDraft, onUpdate) {
+    if (!containerEl) return;
+    containerEl.innerHTML = "";
+    if (!appsDraft.length) {
+      const empty = document.createElement("div");
+      empty.className = "cfg-hint";
+      empty.textContent = "No Quick Apps added yet. Use the inputs or preset chips above.";
+      containerEl.appendChild(empty);
+      return;
+    }
+    appsDraft.forEach((app, idx) => {
+      const row = document.createElement("div");
+      row.className = "cfg-item-row";
+      const grid = document.createElement("div");
+      grid.className = "cfg-app-row";
+      grid.style.marginBottom = "0";
+
+      const nameIn = document.createElement("input");
+      nameIn.type = "text";
+      nameIn.className = "msg-input";
+      nameIn.maxLength = 40;
+      nameIn.value = app.name || "";
+      nameIn.placeholder = "App Name";
+      nameIn.addEventListener("input", () => { app.name = nameIn.value; });
+
+      const urlIn = document.createElement("input");
+      urlIn.type = "text";
+      urlIn.className = "msg-input";
+      urlIn.value = app.url || "";
+      urlIn.placeholder = "https://example.com";
+      urlIn.addEventListener("input", () => { app.url = urlIn.value; });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "lock-btn-secondary proactive-btn";
+      delBtn.textContent = "Remove";
+      delBtn.addEventListener("click", () => {
+        appsDraft.splice(idx, 1);
+        onUpdate();
+      });
+
+      grid.appendChild(nameIn);
+      grid.appendChild(urlIn);
+      grid.appendChild(delBtn);
+      row.appendChild(grid);
+      containerEl.appendChild(row);
+    });
+  }
+
+  function normalizeConfigPayloadFromDraft({ agentName, userNickname, tonePrompt, modesDraft, appsDraft }) {
+    const cleanedModes = (modesDraft || []).map((m, idx) => ({
+      id: String(m.id || `mode_${idx + 1}`).trim() || `mode_${idx + 1}`,
+      label: String(m.label || "").trim() || `Mode ${idx + 1}`,
+      theme: m.theme === "pink" ? "pink" : "blue",
+      tone: String(m.tone || tonePrompt || "").trim() || "Warm, natural, supportive",
+    }));
+    if (!cleanedModes.length) throw new Error("Keep at least one mode.");
+
+    const cleanedApps = (appsDraft || []).map((a, idx) => {
+      const cleanName = String(a.name || "").trim();
+      if (!cleanName) throw new Error(`Quick App #${idx + 1} needs a name.`);
+      const cleanUrl = sanitizeDraftWebUrl(a.url || "");
+      return {
+        id: String(a.id || cleanName).toLowerCase().replace(/[^a-z0-9_-]/g, "") || `app_${idx + 1}`,
+        name: cleanName,
+        url: cleanUrl,
+        category: String(a.category || "web").trim() || "web",
+      };
+    });
+
+    return {
+      agent_name: String(agentName || "").trim() || "VANI",
+      user_nickname: String(userNickname || "").trim(),
+      tone_prompt: String(tonePrompt || "").trim() || "Warm, natural, supportive, and concise",
+      custom_modes: cleanedModes,
+      quick_apps: cleanedApps,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Editable Settings Tab State & Save / Reset
+  // -------------------------------------------------------------------------
+  let cfgDraftModes = [];
+  let cfgDraftApps = [];
+
+  function populateSettingsForm(config) {
+    const cfg = config || userConfig || {};
+    if (cfgAgentName) cfgAgentName.value = cfg.agent_name || "VANI";
+    if (cfgUserNickname) cfgUserNickname.value = cfg.user_nickname || "";
+    if (cfgTonePrompt) cfgTonePrompt.value = cfg.tone_prompt || "Warm, natural, supportive, and concise";
+    cfgDraftModes = JSON.parse(JSON.stringify(Array.isArray(cfg.custom_modes) && cfg.custom_modes.length ? cfg.custom_modes : customModes));
+    cfgDraftApps = JSON.parse(JSON.stringify(Array.isArray(cfg.quick_apps) ? cfg.quick_apps : []));
+    refreshCfgModesEditor();
+    refreshCfgAppsEditor();
+    if (cfgSaveFeedback) cfgSaveFeedback.textContent = "";
+  }
+
+  function refreshCfgModesEditor() {
+    renderModesEditorList(cfgModesList, cfgDraftModes, refreshCfgModesEditor);
+  }
+  function refreshCfgAppsEditor() {
+    renderQuickAppsEditorList(cfgQuickAppsList, cfgDraftApps, refreshCfgAppsEditor);
+  }
+
+  document.querySelectorAll("#cfgToneChips .cfg-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (cfgTonePrompt) cfgTonePrompt.value = chip.dataset.tone || "";
+    });
+  });
+
+  btnCfgAddMode?.addEventListener("click", () => {
+    if (cfgDraftModes.length >= 8) return;
+    const nextNum = cfgDraftModes.length + 1;
+    cfgDraftModes.push({
+      id: `mode_${Date.now().toString(36)}_${nextNum}`,
+      label: `Mode ${nextNum}`,
+      theme: "blue",
+      tone: cfgTonePrompt?.value.trim() || "Focused and helpful",
+    });
+    refreshCfgModesEditor();
+  });
+
+  btnCfgAddApp?.addEventListener("click", () => {
+    const name = cfgNewAppName?.value.trim() || "";
+    const rawUrl = cfgNewAppUrl?.value.trim() || "";
+    if (!name || !rawUrl) {
+      if (cfgSaveFeedback) cfgSaveFeedback.textContent = "Enter both app name and URL.";
+      return;
+    }
+    try {
+      const url = sanitizeDraftWebUrl(rawUrl);
+      cfgDraftApps.push({ id: `app_${Date.now().toString(36)}`, name, url, category: "web" });
+      if (cfgNewAppName) cfgNewAppName.value = "";
+      if (cfgNewAppUrl) cfgNewAppUrl.value = "";
+      if (cfgSaveFeedback) cfgSaveFeedback.textContent = "";
+      refreshCfgAppsEditor();
+    } catch (err) {
+      if (cfgSaveFeedback) cfgSaveFeedback.textContent = err.message;
+    }
+  });
+
+  btnCfgSave?.addEventListener("click", async () => {
+    try {
+      const payload = normalizeConfigPayloadFromDraft({
+        agentName: cfgAgentName?.value,
+        userNickname: cfgUserNickname?.value,
+        tonePrompt: cfgTonePrompt?.value,
+        modesDraft: cfgDraftModes,
+        appsDraft: cfgDraftApps,
+      });
+      const res = await authFetch("/api/user/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        if (cfgSaveFeedback) cfgSaveFeedback.textContent = data.error || "Could not save settings.";
+        return;
+      }
+      applyUserConfigToWorkspace(data.config);
+      populateSettingsForm(data.config);
+      if (cfgSaveFeedback) cfgSaveFeedback.textContent = "Saved! Your personalized settings are live.";
+    } catch (err) {
+      if (cfgSaveFeedback) cfgSaveFeedback.textContent = err.message;
+    }
+  });
+
+  btnCfgReset?.addEventListener("click", async () => {
+    const res = await authFetch("/api/user/config/reset", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.config) {
+      applyUserConfigToWorkspace(data.config);
+      populateSettingsForm(data.config);
+      if (cfgSaveFeedback) cfgSaveFeedback.textContent = "Reset to default workspace settings.";
+    }
+  });
+
+  // -------------------------------------------------------------------------
+  // First-Time Per-User Onboarding Wizard (3 Steps)
+  // -------------------------------------------------------------------------
+  let onbCurrentStep = 1;
+  let onbDraftModes = [];
+  let onbDraftApps = [];
+
+  function showOnboardingError(msg = "") {
+    if (!onbErrorMsg) return;
+    if (msg) {
+      onbErrorMsg.textContent = msg;
+      onbErrorMsg.classList.remove("hidden");
+    } else {
+      onbErrorMsg.classList.add("hidden");
+    }
+  }
+
+  function refreshOnbModesEditor() {
+    renderModesEditorList(onbModesList, onbDraftModes, refreshOnbModesEditor);
+  }
+  function refreshOnbAppsEditor() {
+    renderQuickAppsEditorList(onbQuickAppsList, onbDraftApps, refreshOnbAppsEditor);
+  }
+
+  function setOnboardingStep(step) {
+    onbCurrentStep = Math.max(1, Math.min(3, step));
+    onbStep1?.classList.toggle("hidden", onbCurrentStep !== 1);
+    onbStep2?.classList.toggle("hidden", onbCurrentStep !== 2);
+    onbStep3?.classList.toggle("hidden", onbCurrentStep !== 3);
+    btnOnbBack?.classList.toggle("hidden", onbCurrentStep === 1);
+    btnOnbNext?.classList.toggle("hidden", onbCurrentStep === 3);
+    btnOnbFinish?.classList.toggle("hidden", onbCurrentStep !== 3);
+    const captions = {
+      1: "Step 1 of 3 — Agent Identity & Tone",
+      2: "Step 2 of 3 — Rename & Customize Modes",
+      3: "Step 3 of 3 — Quick Apps Setup",
+    };
+    if (onbStepIndicator) onbStepIndicator.textContent = captions[onbCurrentStep];
+    if (onbProgressFill) onbProgressFill.style.width = `${onbCurrentStep === 1 ? 33 : onbCurrentStep === 2 ? 66 : 100}%`;
+    showOnboardingError("");
+  }
+
+  function openOnboardingWizard(config, user) {
+    const cfg = config || {};
+    if (onbAgentName) onbAgentName.value = cfg.agent_name || "VANI";
+    if (onbUserNickname) onbUserNickname.value = cfg.user_nickname || user?.name || "";
+    if (onbTonePrompt) onbTonePrompt.value = cfg.tone_prompt || "Warm, natural, supportive, and concise";
+    onbDraftModes = JSON.parse(JSON.stringify(Array.isArray(cfg.custom_modes) && cfg.custom_modes.length ? cfg.custom_modes : customModes));
+    onbDraftApps = JSON.parse(JSON.stringify(Array.isArray(cfg.quick_apps) ? cfg.quick_apps : []));
+    refreshOnbModesEditor();
+    refreshOnbAppsEditor();
+    setOnboardingStep(1);
+    onboardingModal?.classList.remove("hidden");
+  }
+
+  document.querySelectorAll("#onbToneChips .cfg-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (onbTonePrompt) onbTonePrompt.value = chip.dataset.tone || "";
+    });
+  });
+
+  document.querySelectorAll("#onbModePresetChips .cfg-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (onbDraftModes.length >= 8) return;
+      const lbl = chip.dataset.modeLabel || "Work";
+      if (onbDraftModes.some((m) => m.label.toLowerCase() === lbl.toLowerCase())) return;
+      onbDraftModes.push({
+        id: `mode_${Date.now().toString(36)}_${onbDraftModes.length + 1}`,
+        label: lbl,
+        theme: chip.dataset.modeTheme === "pink" ? "pink" : "blue",
+        tone: chip.dataset.modeTone || "Focused and encouraging",
+      });
+      refreshOnbModesEditor();
+    });
+  });
+
+  btnOnbAddMode?.addEventListener("click", () => {
+    if (onbDraftModes.length >= 8) return;
+    const nextNum = onbDraftModes.length + 1;
+    onbDraftModes.push({
+      id: `mode_${Date.now().toString(36)}_${nextNum}`,
+      label: `Mode ${nextNum}`,
+      theme: "blue",
+      tone: onbTonePrompt?.value.trim() || "Focused and encouraging",
+    });
+    refreshOnbModesEditor();
+  });
+
+  document.querySelectorAll("#onbAppPresetChips .cfg-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const name = chip.dataset.appName || "";
+      const url = chip.dataset.appUrl || "";
+      if (!name || !url) return;
+      if (onbDraftApps.some((a) => a.url === url)) return;
+      onbDraftApps.push({ id: `app_${Date.now().toString(36)}`, name, url, category: "web" });
+      refreshOnbAppsEditor();
+    });
+  });
+
+  btnOnbAddApp?.addEventListener("click", () => {
+    const name = onbNewAppName?.value.trim() || "";
+    const rawUrl = onbNewAppUrl?.value.trim() || "";
+    if (!name || !rawUrl) {
+      showOnboardingError("Enter both Quick App name and URL.");
+      return;
+    }
+    try {
+      const url = sanitizeDraftWebUrl(rawUrl);
+      onbDraftApps.push({ id: `app_${Date.now().toString(36)}`, name, url, category: "web" });
+      if (onbNewAppName) onbNewAppName.value = "";
+      if (onbNewAppUrl) onbNewAppUrl.value = "";
+      showOnboardingError("");
+      refreshOnbAppsEditor();
+    } catch (err) {
+      showOnboardingError(err.message);
+    }
+  });
+
+  btnOnbBack?.addEventListener("click", () => setOnboardingStep(onbCurrentStep - 1));
+  btnOnbNext?.addEventListener("click", () => {
+    if (onbCurrentStep === 2 && onbDraftModes.length === 0) {
+      showOnboardingError("Add at least one mode before continuing.");
+      return;
+    }
+    setOnboardingStep(onbCurrentStep + 1);
+  });
+
+  btnOnbFinish?.addEventListener("click", async () => {
+    try {
+      const payload = normalizeConfigPayloadFromDraft({
+        agentName: onbAgentName?.value,
+        userNickname: onbUserNickname?.value,
+        tonePrompt: onbTonePrompt?.value,
+        modesDraft: onbDraftModes,
+        appsDraft: onbDraftApps,
+      });
+      const res = await authFetch("/api/user/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        showOnboardingError(data.error || "Could not save onboarding preferences.");
+        return;
+      }
+      onboardingModal?.classList.add("hidden");
+      applyUserConfigToWorkspace(data.config);
+      refreshProactiveSuggestions();
+      loadHistoryForModes();
+    } catch (err) {
+      showOnboardingError(err.message);
+    }
+  });
+
+  function applyUserConfigToWorkspace(config) {
+    if (!config) return;
+    const prevModeId = getActiveMode().id;
+    userConfig = config;
+    customModes = Array.isArray(config.custom_modes) && config.custom_modes.length
+      ? config.custom_modes
+      : customModes;
+    const preservedIdx = customModes.findIndex((m) => m.id === prevModeId);
+    activeModeIndex = preservedIdx >= 0 ? preservedIdx : 0;
+
+    const agentName = getAgentName();
+    const nick = String(config.user_nickname || "").trim();
+    document.title = `${agentName} — Personal Assistant Agent`;
+    setVaniStatus(thinkingCount > 0 ? "Thinking..." : (handsFreeActive ? "Listening" : "Online"));
+    if (thinkingTextEl) thinkingTextEl.textContent = `${agentName} is thinking...`;
+    if (entryMsg) {
+      entryMsg.placeholder = nick ? `I am waiting for you, ${nick}.` : "I am waiting for you.";
+    }
+    if (!isVoicePlaybackActive) renderCaptions([], 0);
+    renderQuickAppsGrid(config.quick_apps || []);
+    applyActiveModeState(activeModeIndex, { morph: false });
+  }
 
   function renderMemoriesList() {
     const q = String(memSearchInput.value || "").trim().toLowerCase();
@@ -1112,9 +1772,17 @@
     }
   }
 
-  function applyAuthenticatedUser(user) {
+  async function applyAuthenticatedUser(user) {
     currentUser = user;
     isSessionReady = true;
+    modeChats = {};
+    cachedMemories = [];
+    userConfig = null;
+    activeProactiveSuggestion = null;
+    proactiveBanner?.classList.add("hidden");
+    settingsModal?.classList.add("hidden");
+    quickAppsModal?.classList.add("hidden");
+    onboardingModal?.classList.add("hidden");
     document.documentElement.dataset.locked = "false";
     googleLoginOverlay.classList.add("hidden");
     loginErrorMsg.classList.add("hidden");
@@ -1131,27 +1799,41 @@
       }
     }
 
-    renderChatForMode(currentMood);
+    try {
+      const cfgRes = await authFetch("/api/user/config");
+      if (cfgRes.ok) {
+        const cfgData = await cfgRes.json();
+        if (cfgData?.config) {
+          applyUserConfigToWorkspace(cfgData.config);
+          if (!cfgData.config.onboarding_completed) {
+            openOnboardingWizard(cfgData.config, user);
+            return;
+          }
+        }
+      }
+    } catch {}
+
+    renderChatForMode(getActiveMode().id);
     refreshProactiveSuggestions();
     loadHistoryForModes();
   }
 
   async function loadHistoryForModes() {
-    for (const m of ["study", "partner"]) {
+    for (const m of customModes) {
       try {
-        const res = await authFetch(`/api/history?mood=${m}`);
+        const res = await authFetch(`/api/history?modeId=${encodeURIComponent(m.id)}`);
         if (!res.ok) continue;
         const data = await res.json();
         if (Array.isArray(data.items) && data.items.length > 0) {
-          modeChats[m] = data.items.map((c) => ({
-            sender: c.role === "assistant" ? "VANI" : (currentUser?.name || "You"),
+          modeChats[m.id] = data.items.map((c) => ({
+            sender: c.role === "assistant" ? getAgentName() : getUserDisplayName(),
             message: c.content,
             isVani: c.role === "assistant",
           }));
         }
       } catch {}
     }
-    renderChatForMode(currentMood);
+    renderChatForMode(getActiveMode().id);
   }
 
   async function handleGoogleCredentialResponse(response) {
@@ -1214,6 +1896,12 @@
     stopAllResponseActivity();
     sessionBearerToken = "";
     currentUser = null;
+    userConfig = null;
+    modeChats = {};
+    cachedMemories = [];
+    onboardingModal?.classList.add("hidden");
+    settingsModal?.classList.add("hidden");
+    quickAppsModal?.classList.add("hidden");
     await authFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     showGoogleLogin("Signed out cleanly.");
   });
@@ -1239,12 +1927,20 @@
   }
 
   window.VaniWebDebug = {
-    getState: () => ({ isSessionReady, currentUser, currentMood, isMuted }),
+    getState: () => ({
+      isSessionReady,
+      currentUser,
+      currentMood,
+      activeMode: getActiveMode(),
+      userConfig,
+      onboardingOpen: Boolean(onboardingModal && !onboardingModal.classList.contains("hidden")),
+      isMuted,
+    }),
     analyzeTranscriptTurnCompletion,
     scrollChatToBottom,
     applySessionTokenForTest(token, user) {
       sessionBearerToken = token;
-      applyAuthenticatedUser(user);
+      return applyAuthenticatedUser(user);
     },
   };
 

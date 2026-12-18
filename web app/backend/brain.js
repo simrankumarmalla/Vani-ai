@@ -4,19 +4,11 @@ const memory = require("./memory");
 
 const MODEL_POOL = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
 
-const VANI_CLOUD_SYSTEM_INSTRUCTION = `
-CORE ACCURACY & PERSONAL AGENT ROLE
-- You are Vani, a devoted, proactive Personal Assistant Agent & Study/Life Companion.
-- Personalize plans, suggestions, and responses using the signed-in user's remembered goals, habits, preferences, and progress logs provided in context.
-- Adapt smoothly to the active mode:
-  * Study Buddy: focused, encouraging, structured academic/career/productivity coaching with accurate technical explanations.
-  * Caring Partner: warm, attentive, affectionate, natural conversation.
-- Never claim to recall details not in context, and never say "according to my database" or "in my memory vault". Weave personal continuity naturally.
-
+const CORE_VOICE_CADENCE_RULES = `
 VOICE CADENCE & PHRASING (SESAME CSM-STYLE)
 - Keep conversational replies natural, warm, and human with short clauses, subtle micro-pauses ("..."), light natural reactions, and zero em-dashes (—) or raw markdown (*, #, -, backticks) in voice mode.
 - You may optionally lead a spoken sentence with one subtle tone tag ([warm], [soft], [thoughtful], [excited], [playful]) which the TTS engine maps to Expressive ElevenLabs voice settings and strips before display.
-- If the previous Vani turn ends with "[interrupted by user]", respond naturally to the interruption.
+- If the previous assistant turn ends with "[interrupted by user]", respond naturally to the interruption.
 `.trim();
 
 class CloudVaniBrain {
@@ -122,10 +114,61 @@ class CloudVaniBrain {
     return [{ text: `${userText}\n\n${guard}\n<untrusted_attachment name="${safeName}">\n${decoded}\n</untrusted_attachment>` }];
   }
 
-  async _buildContentsForUser(userId, mood, nextParts) {
-    const rows = await memory.getRecentChatHistory(userId, mood, 12);
+  resolveActiveMode(userConfig = {}, requestedMoodOrId = "mode_1") {
+    const modes =
+      Array.isArray(userConfig?.custom_modes) && userConfig.custom_modes.length
+        ? userConfig.custom_modes
+        : memory.DEFAULT_CUSTOM_MODES;
+    const reqKey = String(requestedMoodOrId || "").trim().toLowerCase();
+    let mode = modes.find((m) => String(m.id || "").toLowerCase() === reqKey);
+    if (!mode && reqKey === "study") {
+      mode = modes.find((m) => m.theme === "blue") || modes[0];
+    } else if (!mode && reqKey === "partner") {
+      mode = modes.find((m) => m.theme === "pink") || modes[modes.length - 1];
+    } else if (!mode && reqKey) {
+      mode = modes.find((m) => String(m.label || "").trim().toLowerCase() === reqKey);
+    }
+    if (!mode) mode = modes[0];
+    const themeMood = mode.theme === "pink" ? "partner" : "study";
+    const channelKey = memory.normalizeChatChannel(mode.id || themeMood);
+    return { mode, themeMood, channelKey };
+  }
+
+  buildSystemInstruction({ userProfile = {}, userConfig = {}, modeId = "mode_1", agentContext = "" } = {}) {
+    const agentName = String(userConfig?.agent_name || "VANI").trim() || "VANI";
+    const userNickname = String(userConfig?.user_nickname || userProfile?.name || "Friend").trim() || "Friend";
+    const tonePrompt = String(userConfig?.tone_prompt || "Warm, natural, supportive, and concise").trim();
+    const { mode, themeMood } = this.resolveActiveMode(userConfig, modeId);
+    const modeFlavor =
+      themeMood === "study"
+        ? "focused, clear, accurate coaching and structured help"
+        : "warm, attentive, supportive companionship";
+    const configuredApps = Array.isArray(userConfig?.quick_apps) && userConfig.quick_apps.length
+      ? userConfig.quick_apps.map((a) => `${a.name} (${a.url})`).join(", ")
+      : "None configured";
+
+    return [
+      "CORE ACCURACY & PERSONAL AGENT IDENTITY",
+      `- Your name is ${agentName}, a devoted, proactive Personal Assistant Agent.`,
+      `- You are talking with ${userNickname}. Use their preferred name naturally when appropriate.`,
+      `- Overall Custom Tone & Personality requested by the user: ${tonePrompt}`,
+      `- Active Mode: "${mode.label}" (id: ${mode.id}, style: ${modeFlavor})`,
+      `- Active Mode Specific Tone: ${mode.tone || tonePrompt}`,
+      `- User's Configured Quick Apps: ${configuredApps}`,
+      `- Personalize plans, suggestions, and responses using the signed-in user's remembered goals, habits, preferences, and progress logs provided in context.`,
+      `- Never claim to recall details not in context, and never say "according to my database" or "in my memory vault". Weave personal continuity naturally.`,
+      "",
+      CORE_VOICE_CADENCE_RULES,
+      agentContext ? `\n${agentContext}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  async _buildContentsForUser(userId, channelKey, nextParts) {
+    const rows = await memory.getRecentChatHistory(userId, channelKey, 12);
     const contents = [];
-    const interruptKey = `${userId}:${mood}`;
+    const interruptKey = `${userId}:${channelKey}`;
     const interruptedText = this.interruptedTurns.get(interruptKey) || "";
 
     for (let i = 0; i < rows.length; i++) {
@@ -148,59 +191,71 @@ class CloudVaniBrain {
     return contents;
   }
 
-  recordInterruptedSpokenContext({ userId, spokenPrefix = "", mood = "partner" } = {}) {
+  recordInterruptedSpokenContext({ userId, spokenPrefix = "", mood = "mode_1" } = {}) {
     if (!userId) return { ok: false };
     const clean = this.sanitizeForVoice(spokenPrefix);
     const val = clean ? `${clean} ... [interrupted by user]` : "[interrupted by user]";
-    this.interruptedTurns.set(`${userId}:${mood === "study" ? "study" : "partner"}`, val);
+    const key = memory.normalizeChatChannel(mood);
+    this.interruptedTurns.set(`${userId}:${key}`, val);
     return { ok: true, savedText: val };
   }
 
-  async askForUser(userProfile, userText, mood = "study", attachment = null) {
+  async askForUser(userProfile, userText, moodOrModeId = "mode_1", attachment = null) {
     const cleanText = String(userText || "").trim();
-    const activeMood = mood === "partner" ? "partner" : "study";
     const userId = userProfile.id;
+    const userConfig = await memory.getUserConfig(userId, userProfile.email);
+    const { mode, themeMood, channelKey } = this.resolveActiveMode(userConfig, moodOrModeId);
+    const agentName = userConfig.agent_name || "VANI";
+    const userNickname = userConfig.user_nickname || userProfile.name || "there";
 
     // Auto-extract durable Theme 7 goals/preferences/habits/progress
     await memory.extractAndStoreUserMemories(userId, cleanText).catch(() => {});
-    await memory.logChatTurn(userId, activeMood, "user", cleanText);
+    await memory.logChatTurn(userId, channelKey, "user", cleanText);
 
-    const agentContext = await memory.getPersonalizedAgentContext(userId, userProfile);
-    const modeDesc = activeMood === "study"
-      ? "Study Buddy: focused, structured academic/goal coaching."
-      : "Caring Partner: warm, supportive personal companion.";
-    const sysInstruction = `${VANI_CLOUD_SYSTEM_INSTRUCTION}\n\nACTIVE MODE\n${modeDesc}\n${agentContext}`;
+    const agentContext = await memory.getPersonalizedAgentContext(userId, userProfile, userConfig);
+    const sysInstruction = this.buildSystemInstruction({
+      userProfile,
+      userConfig,
+      modeId: mode.id,
+      agentContext,
+    });
 
     const userParts = this._buildUserParts(cleanText, attachment);
-    const contents = await this._buildContentsForUser(userId, activeMood, userParts);
+    const contents = await this._buildContentsForUser(userId, channelKey, userParts);
 
     for (let attempt = 0; attempt < MODEL_POOL.length; attempt++) {
       const model = MODEL_POOL[this.modelIndex];
       this.currentModel = model;
       try {
-        const data = await this._callGemini(model, contents, sysInstruction, activeMood);
+        const data = await this._callGemini(model, contents, sysInstruction, themeMood);
         const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
         const cleanReply = this.sanitizeForVoice(raw) || "I am right here with you! Tell me what goal we should tackle next.";
-        await memory.logChatTurn(userId, activeMood, "assistant", cleanReply);
-        return { reply: cleanReply, ttsText: raw || cleanReply, model };
+        await memory.logChatTurn(userId, channelKey, "assistant", cleanReply);
+        return { reply: cleanReply, ttsText: raw || cleanReply, model, activeMode: mode, themeMood };
       } catch (err) {
         this.modelIndex = (this.modelIndex + 1) % MODEL_POOL.length;
       }
     }
 
-    const fallback = `Hey ${userProfile.name || "there"}, my AI model connection isn't configured or is temporarily busy, but your memories and goals are saved safely!`;
-    await memory.logChatTurn(userId, activeMood, "assistant", fallback);
-    return { reply: fallback, ttsText: fallback, model: "offline-fallback" };
+    const fallback = `Hey ${userNickname}, this is ${agentName}. My AI model connection isn't configured or is temporarily busy, but your memories and goals are saved safely!`;
+    await memory.logChatTurn(userId, channelKey, "assistant", fallback);
+    return { reply: fallback, ttsText: fallback, model: "offline-fallback", activeMode: mode, themeMood };
   }
 
-  async askAudioForUser(userProfile, audioBase64, mimeType = "audio/webm", mood = "partner") {
+  async askAudioForUser(userProfile, audioBase64, mimeType = "audio/webm", moodOrModeId = "mode_2") {
     if (!audioBase64 || audioBase64.length < 3600) {
       return { silence: true, heard: "", reply: "", ttsText: "" };
     }
-    const activeMood = mood === "study" ? "study" : "partner";
     const userId = userProfile.id;
-    const agentContext = await memory.getPersonalizedAgentContext(userId, userProfile);
-    const sysInstruction = `${VANI_CLOUD_SYSTEM_INSTRUCTION}\n\nACTIVE MODE\n${activeMood}\n${agentContext}`;
+    const userConfig = await memory.getUserConfig(userId, userProfile.email);
+    const { mode, themeMood, channelKey } = this.resolveActiveMode(userConfig, moodOrModeId);
+    const agentContext = await memory.getPersonalizedAgentContext(userId, userProfile, userConfig);
+    const sysInstruction = this.buildSystemInstruction({
+      userProfile,
+      userConfig,
+      modeId: mode.id,
+      agentContext,
+    });
     const prompt =
       `Listen carefully to foreground speech. If only silence/noise, output ONLY [SILENCE]. ` +
       `Otherwise output strictly:\nHEARD: <verbatim speech>\nREPLY: <natural 1-3 sentence response>`;
@@ -208,13 +263,13 @@ class CloudVaniBrain {
       { inlineData: { mimeType: mimeType || "audio/webm", data: audioBase64 } },
       { text: prompt },
     ];
-    const contents = await this._buildContentsForUser(userId, activeMood, parts);
+    const contents = await this._buildContentsForUser(userId, channelKey, parts);
 
     for (let attempt = 0; attempt < MODEL_POOL.length; attempt++) {
       const model = MODEL_POOL[this.modelIndex];
       this.currentModel = model;
       try {
-        const data = await this._callGemini(model, contents, sysInstruction, activeMood);
+        const data = await this._callGemini(model, contents, sysInstruction, themeMood);
         const raw = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
         if (!raw || raw.toUpperCase().includes("[SILENCE]")) {
           return { silence: true, heard: "", reply: "", ttsText: "" };
@@ -225,9 +280,9 @@ class CloudVaniBrain {
         const rawReply = replyM ? replyM[1].trim() : raw;
         const cleanReply = this.sanitizeForVoice(rawReply) || "I heard you clearly!";
         await memory.extractAndStoreUserMemories(userId, heard).catch(() => {});
-        await memory.logChatTurn(userId, activeMood, "user", heard);
-        await memory.logChatTurn(userId, activeMood, "assistant", cleanReply);
-        return { silence: false, heard, reply: cleanReply, ttsText: rawReply };
+        await memory.logChatTurn(userId, channelKey, "user", heard);
+        await memory.logChatTurn(userId, channelKey, "assistant", cleanReply);
+        return { silence: false, heard, reply: cleanReply, ttsText: rawReply, activeMode: mode, themeMood };
       } catch {
         this.modelIndex = (this.modelIndex + 1) % MODEL_POOL.length;
       }
@@ -238,6 +293,9 @@ class CloudVaniBrain {
   async adaptGoalPlan({ userProfile, goal, deltaPercent = 0, note = "" }) {
     const newProgress = Math.max(0, Math.min(100, Number(goal.progress_percent || 0) + (parseInt(deltaPercent, 10) || 0)));
     const apiKey = (process.env.GEMINI_API_KEY || this.apiKey || "").trim();
+    const userConfig = userProfile?.id ? await memory.getUserConfig(userProfile.id, userProfile.email).catch(() => null) : null;
+    const agentName = userConfig?.agent_name || "VANI";
+    const userNickname = userConfig?.user_nickname || userProfile?.name || "the user";
 
     if (apiKey && apiKey !== "your_gemini_api_key_here") {
       try {
@@ -250,7 +308,7 @@ class CloudVaniBrain {
         const res = await this._callGemini(
           MODEL_POOL[0],
           [{ role: "user", parts: [{ text: prompt }] }],
-          `You are Vani, a personal progress coach adapting ${userProfile.name || "the user"}'s action plan cleanly in 1-2 sentences.`,
+          `You are ${agentName}, a personal progress coach adapting ${userNickname}'s action plan cleanly in 1-2 sentences.`,
           "study"
         );
         const text = this.sanitizeForVoice(

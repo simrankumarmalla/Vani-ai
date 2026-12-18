@@ -64,16 +64,39 @@ CREATE TABLE IF NOT EXISTS public.proactive_suggestions (
 );
 CREATE INDEX IF NOT EXISTS idx_proactive_suggestions_user ON public.proactive_suggestions(user_id, created_at DESC);
 
--- 6. Cross-Session Chat History (per user_id & mood)
+-- 6. Cross-Session Chat History (per user_id & mode/mood)
 CREATE TABLE IF NOT EXISTS public.chat_history (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  mood TEXT NOT NULL DEFAULT 'study' CHECK (mood IN ('study', 'partner')),
+  mood TEXT NOT NULL DEFAULT 'mode_1' CHECK (char_length(mood) BETWEEN 1 AND 64),
   role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
   content TEXT NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_chat_history_user_mood ON public.chat_history(user_id, mood, created_at DESC);
+
+-- 7. Per-User Personalized Agent Config (Tone, Renameable Modes, Quick Apps)
+CREATE TABLE IF NOT EXISTS public.user_agent_configs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID UNIQUE NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  email TEXT DEFAULT '',
+  onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
+  agent_name TEXT NOT NULL DEFAULT 'VANI',
+  user_nickname TEXT NOT NULL DEFAULT '',
+  tone_prompt TEXT NOT NULL DEFAULT 'Warm, natural, supportive, and concise',
+  custom_modes JSONB NOT NULL DEFAULT '[
+    {"id":"mode_1","label":"Study","theme":"blue","tone":"Clear, focused, encouraging"},
+    {"id":"mode_2","label":"Life Partner","theme":"pink","tone":"Warm, affectionate, attentive"}
+  ]'::jsonb,
+  quick_apps JSONB NOT NULL DEFAULT '[
+    {"id":"nxtwave","name":"NxtWave","url":"https://learning.ccbp.in/","category":"web"},
+    {"id":"youtube","name":"YouTube","url":"https://www.youtube.com","category":"web"},
+    {"id":"github","name":"GitHub","url":"https://github.com","category":"web"},
+    {"id":"gmail","name":"Gmail","url":"https://mail.google.com","category":"web"}
+  ]'::jsonb,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_user_agent_configs_user ON public.user_agent_configs(user_id);
 
 -- =============================================================================
 -- Row Level Security (Strict Tenant Isolation)
@@ -84,8 +107,9 @@ ALTER TABLE public.user_goals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.progress_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.proactive_suggestions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chat_history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_agent_configs ENABLE ROW LEVEL SECURITY;
 
-REVOKE ALL ON public.users, public.user_memories, public.user_goals, public.progress_logs, public.proactive_suggestions, public.chat_history FROM anon;
+REVOKE ALL ON public.users, public.user_memories, public.user_goals, public.progress_logs, public.proactive_suggestions, public.chat_history, public.user_agent_configs FROM anon;
 
 CREATE POLICY "service_role_all_users" ON public.users FOR ALL TO service_role USING (true) WITH CHECK (true);
 CREATE POLICY "service_role_all_memories" ON public.user_memories FOR ALL TO service_role USING (true) WITH CHECK (true);
@@ -93,3 +117,4 @@ CREATE POLICY "service_role_all_goals" ON public.user_goals FOR ALL TO service_r
 CREATE POLICY "service_role_all_logs" ON public.progress_logs FOR ALL TO service_role USING (true) WITH CHECK (true);
 CREATE POLICY "service_role_all_suggestions" ON public.proactive_suggestions FOR ALL TO service_role USING (true) WITH CHECK (true);
 CREATE POLICY "service_role_all_chats" ON public.chat_history FOR ALL TO service_role USING (true) WITH CHECK (true);
+CREATE POLICY "service_role_all_user_configs" ON public.user_agent_configs FOR ALL TO service_role USING (true) WITH CHECK (true);

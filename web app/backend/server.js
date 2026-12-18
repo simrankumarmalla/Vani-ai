@@ -186,16 +186,54 @@ function createApp() {
   });
 
   // -------------------------------------------------------------------------
+  // Authenticated Per-User Agent Config (Onboarding, Tone, Modes, Quick Apps)
+  // -------------------------------------------------------------------------
+  app.get("/api/user/config", auth.requireAuth, async (req, res) => {
+    try {
+      const config = await memory.getUserConfig(req.user.id, req.user.email);
+      res.json({ ok: true, config });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: redactSecrets(err.message || "Could not load user config.") });
+    }
+  });
+
+  app.put("/api/user/config", auth.requireAuth, async (req, res) => {
+    try {
+      if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+        return res.status(400).json({ ok: false, error: "Invalid config payload." });
+      }
+      const config = await memory.upsertUserConfig(req.user.id, req.user.email, req.body, {
+        markOnboardingComplete: true,
+      });
+      return res.json({ ok: true, config });
+    } catch (err) {
+      return res.status(400).json({ ok: false, error: redactSecrets(err.message || "Could not save user config.") });
+    }
+  });
+
+  app.post("/api/user/config/reset", auth.requireAuth, async (req, res) => {
+    try {
+      const reopenOnboarding = Boolean(req.body?.reopenOnboarding);
+      const config = await memory.resetUserConfig(req.user.id, req.user.email, { reopenOnboarding });
+      return res.json({ ok: true, config });
+    } catch (err) {
+      return res.status(400).json({ ok: false, error: redactSecrets(err.message || "Could not reset user config.") });
+    }
+  });
+
+  // -------------------------------------------------------------------------
   // Authenticated Chat, Voice, TTS & Status Endpoints
   // -------------------------------------------------------------------------
   app.get("/api/status", auth.requireAuth, async (req, res) => {
-    const [memories, goals] = await Promise.all([
+    const [memories, goals, config] = await Promise.all([
       memory.listMemories(req.user.id),
       memory.listGoals(req.user.id),
+      memory.getUserConfig(req.user.id, req.user.email),
     ]);
     res.json({
       ok: true,
       user: req.user,
+      config,
       voiceEngine: voice.getActiveVoiceEngine(),
       muted: voice.isMuted(),
       cloudConnected: memory.isConnected,
@@ -205,28 +243,32 @@ function createApp() {
   });
 
   app.get("/api/history", auth.requireAuth, async (req, res) => {
-    const mood = String(req.query.mood || "study").toLowerCase() === "partner" ? "partner" : "study";
-    const items = await memory.getRecentChatHistory(req.user.id, mood, 25);
-    res.json({ ok: true, mood, items });
+    const modeOrMood = String(req.query.modeId || req.query.mood || "study").trim();
+    const channelKey = memory.normalizeChatChannel(modeOrMood);
+    const items = await memory.getRecentChatHistory(req.user.id, channelKey, 25);
+    res.json({ ok: true, mood: channelKey, modeId: channelKey, items });
   });
 
-  app.post("/api/mood", auth.requireAuth, (req, res) => {
-    const mood = String(req.body?.mood || "study").toLowerCase().includes("partner") ? "partner" : "study";
-    res.json({ ok: true, mood });
+  app.post("/api/mood", auth.requireAuth, async (req, res) => {
+    const requested = String(req.body?.modeId || req.body?.mood || "study").trim();
+    const cfg = await memory.getUserConfig(req.user.id, req.user.email).catch(() => null);
+    const resolved = brain.resolveActiveMode(cfg || {}, requested);
+    res.json({ ok: true, mood: resolved.themeMood, modeId: resolved.mode.id, activeMode: resolved.mode });
   });
 
   app.post("/api/chat", auth.requireAuth, chatLimiter, async (req, res) => {
     try {
       const userText = String(req.body?.text || "").trim();
-      const mood = String(req.body?.mood || "study").toLowerCase() === "partner" ? "partner" : "study";
+      const requestedMode = String(req.body?.modeId || req.body?.mood || "study").trim();
       const attachment = req.body?.attachment || null;
       const shouldSpeak = req.body?.speak !== false && !voice.isMuted();
       if (!userText && !attachment) {
         return res.status(400).json({ ok: false, error: "Empty message" });
       }
       const prompt = userText || `Please inspect attached file: ${attachment?.name || "file"}`;
-      const result = await brain.askForUser(req.user, prompt, mood, attachment);
-      const vData = await synthesizeFirstSentence(result.ttsText, shouldSpeak, mood);
+      const result = await brain.askForUser(req.user, prompt, requestedMode, attachment);
+      const themeMood = result.themeMood || (requestedMode === "partner" ? "partner" : "study");
+      const vData = await synthesizeFirstSentence(result.ttsText, shouldSpeak, themeMood);
       return res.json({
         ok: true,
         reply: result.reply,
@@ -237,7 +279,9 @@ function createApp() {
         remainingSentenceTones: vData.remainingSentenceTones,
         voiceEngine: vData.engine,
         model: result.model,
-        mood,
+        mood: themeMood,
+        modeId: result.activeMode?.id || requestedMode,
+        activeMode: result.activeMode || null,
       });
     } catch (err) {
       return res.status(500).json({ ok: false, error: redactSecrets(err.message || "Chat error") });
@@ -248,15 +292,16 @@ function createApp() {
     try {
       const audioBase64 = String(req.body?.audioBase64 || "").trim();
       const mimeType = String(req.body?.mimeType || "audio/webm").split(";")[0].trim();
-      const mood = String(req.body?.mood || "partner").toLowerCase() === "study" ? "study" : "partner";
+      const requestedMode = String(req.body?.modeId || req.body?.mood || "partner").trim();
       const shouldSpeak = req.body?.speak !== false && !voice.isMuted();
       if (!audioBase64) return res.status(400).json({ ok: false, error: "Missing audio" });
 
-      const result = await brain.askAudioForUser(req.user, audioBase64, mimeType, mood);
+      const result = await brain.askAudioForUser(req.user, audioBase64, mimeType, requestedMode);
       if (result.silence) {
         return res.json({ ok: true, silence: true, timedOut: Boolean(result.timedOut) });
       }
-      const vData = await synthesizeFirstSentence(result.ttsText, shouldSpeak, mood);
+      const themeMood = result.themeMood || (requestedMode === "study" ? "study" : "partner");
+      const vData = await synthesizeFirstSentence(result.ttsText, shouldSpeak, themeMood);
       return res.json({
         ok: true,
         silence: false,
@@ -268,6 +313,8 @@ function createApp() {
         remainingSentences: vData.remainingSentences,
         remainingSentenceTones: vData.remainingSentenceTones,
         voiceEngine: vData.engine,
+        mood: themeMood,
+        modeId: result.activeMode?.id || requestedMode,
       });
     } catch (err) {
       return res.status(500).json({ ok: false, error: redactSecrets(err.message || "Voice chat error") });
@@ -278,7 +325,7 @@ function createApp() {
     const out = brain.recordInterruptedSpokenContext({
       userId: req.user.id,
       spokenPrefix: String(req.body?.spokenPrefix || ""),
-      mood: req.body?.mood || "partner",
+      mood: req.body?.modeId || req.body?.mood || "partner",
     });
     res.json(out);
   });

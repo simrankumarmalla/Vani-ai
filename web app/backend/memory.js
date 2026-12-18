@@ -5,6 +5,141 @@ const VALID_MEMORY_CATEGORIES = new Set(["goal", "preference", "habit", "fact", 
 const VALID_GOAL_DOMAINS = new Set(["study", "career", "fitness", "finance", "productivity"]);
 const VALID_SUGGESTION_STATUS = new Set(["pending", "accepted", "dismissed"]);
 
+const DEFAULT_AGENT_NAME = "VANI";
+const DEFAULT_TONE_PROMPT = "Warm, natural, supportive, and concise";
+const DEFAULT_CUSTOM_MODES = [
+  { id: "mode_1", label: "Study", theme: "blue", tone: "Clear, focused, encouraging" },
+  { id: "mode_2", label: "Life Partner", theme: "pink", tone: "Warm, affectionate, attentive" },
+];
+const DEFAULT_QUICK_APPS = [
+  { id: "nxtwave", name: "NxtWave", url: "https://learning.ccbp.in/", category: "web" },
+  { id: "youtube", name: "YouTube", url: "https://www.youtube.com", category: "web" },
+  { id: "github", name: "GitHub", url: "https://github.com", category: "web" },
+  { id: "gmail", name: "Gmail", url: "https://mail.google.com", category: "web" },
+];
+
+function cloneJsonList(list) {
+  return JSON.parse(JSON.stringify(list));
+}
+
+function normalizeChatChannel(raw = "study") {
+  const clean = String(raw || "study").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+  return (clean || "study").slice(0, 64);
+}
+
+function normalizeModeTheme(raw = "blue") {
+  const t = String(raw || "").trim().toLowerCase();
+  return t === "pink" || t === "partner" || t === "rose" ? "pink" : "blue";
+}
+
+function sanitizeSafeWebUrl(rawUrl) {
+  const trimmed = String(rawUrl || "").trim();
+  if (!trimmed) throw new Error("Quick App URL cannot be empty.");
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : /^[a-z0-9.-]+\.[a-z]{2,}/i.test(trimmed)
+      ? `https://${trimmed}`
+      : trimmed;
+  let parsed;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    throw new Error(`Invalid Quick App URL: ${trimmed.slice(0, 60)}`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Quick App URLs must use http:// or https://");
+  }
+  return parsed.toString();
+}
+
+function buildDefaultUserConfig(userId, email = "") {
+  return {
+    id: null,
+    user_id: String(userId || "").trim(),
+    email: String(email || "").trim().toLowerCase(),
+    onboarding_completed: false,
+    agent_name: DEFAULT_AGENT_NAME,
+    user_nickname: "",
+    tone_prompt: DEFAULT_TONE_PROMPT,
+    custom_modes: cloneJsonList(DEFAULT_CUSTOM_MODES),
+    quick_apps: cloneJsonList(DEFAULT_QUICK_APPS),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function sanitizeUserConfigPatch(patch = {}, existing = null) {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+    throw new Error("Config payload must be a JSON object.");
+  }
+  const base = existing || buildDefaultUserConfig("", "");
+  const out = {
+    agent_name: base.agent_name || DEFAULT_AGENT_NAME,
+    user_nickname: base.user_nickname || "",
+    tone_prompt: base.tone_prompt || DEFAULT_TONE_PROMPT,
+    custom_modes: Array.isArray(base.custom_modes) && base.custom_modes.length
+      ? cloneJsonList(base.custom_modes)
+      : cloneJsonList(DEFAULT_CUSTOM_MODES),
+    quick_apps: Array.isArray(base.quick_apps)
+      ? cloneJsonList(base.quick_apps)
+      : cloneJsonList(DEFAULT_QUICK_APPS),
+  };
+
+  if (patch.agent_name !== undefined) {
+    const cleanName = String(patch.agent_name || "").trim().slice(0, 40);
+    out.agent_name = cleanName || DEFAULT_AGENT_NAME;
+  }
+  if (patch.user_nickname !== undefined) {
+    out.user_nickname = String(patch.user_nickname || "").trim().slice(0, 60);
+  }
+  if (patch.tone_prompt !== undefined) {
+    const cleanTone = String(patch.tone_prompt || "").trim().slice(0, 800);
+    out.tone_prompt = cleanTone || DEFAULT_TONE_PROMPT;
+  }
+
+  if (patch.custom_modes !== undefined) {
+    if (!Array.isArray(patch.custom_modes) || patch.custom_modes.length === 0) {
+      throw new Error("At least one mode is required in custom_modes.");
+    }
+    const seenIds = new Set();
+    out.custom_modes = patch.custom_modes.slice(0, 8).map((item, idx) => {
+      if (!item || typeof item !== "object") {
+        throw new Error(`Invalid mode entry at index ${idx}.`);
+      }
+      let modeId = String(item.id || `mode_${idx + 1}`).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+      if (!modeId || seenIds.has(modeId)) modeId = `mode_${idx + 1}`;
+      while (seenIds.has(modeId)) modeId = `${modeId}_${idx + 1}`;
+      seenIds.add(modeId);
+      const label = String(item.label || `Mode ${idx + 1}`).trim().slice(0, 32) || `Mode ${idx + 1}`;
+      const theme = normalizeModeTheme(item.theme);
+      const tone = String(item.tone || out.tone_prompt).trim().slice(0, 240) || out.tone_prompt;
+      return { id: modeId.slice(0, 40), label, theme, tone };
+    });
+  }
+
+  if (patch.quick_apps !== undefined) {
+    if (!Array.isArray(patch.quick_apps)) {
+      throw new Error("quick_apps must be an array.");
+    }
+    const seenAppIds = new Set();
+    out.quick_apps = patch.quick_apps.slice(0, 30).map((item, idx) => {
+      if (!item || typeof item !== "object") {
+        throw new Error(`Invalid Quick App entry at index ${idx}.`);
+      }
+      const name = String(item.name || item.label || "").trim().slice(0, 40);
+      if (!name) throw new Error("Quick App name cannot be empty.");
+      const url = sanitizeSafeWebUrl(item.url || "");
+      let appId = String(item.id || name).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+      if (!appId) appId = `app_${idx + 1}`;
+      while (seenAppIds.has(appId)) appId = `${appId}_${idx + 1}`;
+      seenAppIds.add(appId);
+      const category = String(item.category || "web").trim().toLowerCase().slice(0, 24) || "web";
+      return { id: appId.slice(0, 40), name, url, category };
+    });
+  }
+
+  return out;
+}
+
 function normalizeCategory(raw = "fact") {
   const c = String(raw || "").trim().toLowerCase();
   if (VALID_MEMORY_CATEGORIES.has(c)) return c;
@@ -45,6 +180,7 @@ class CloudMemoryStore {
     this._memLogs = new Map();         // userId -> array
     this._memSuggestions = new Map();  // userId -> array
     this._memChats = new Map();        // userId -> array
+    this._memConfigs = new Map();      // userId -> config object
   }
 
   get isConnected() {
@@ -591,13 +727,119 @@ class CloudMemoryStore {
   }
 
   // -------------------------------------------------------------------------
+  // Per-User Onboarding & Agent Configuration (strictly scoped by user_id)
+  // -------------------------------------------------------------------------
+  _normalizeStoredConfigRow(row, userId, email = "") {
+    const defaults = buildDefaultUserConfig(userId, email);
+    if (!row || typeof row !== "object") return defaults;
+    const modes = Array.isArray(row.custom_modes) && row.custom_modes.length
+      ? row.custom_modes
+      : defaults.custom_modes;
+    const apps = Array.isArray(row.quick_apps)
+      ? row.quick_apps
+      : defaults.quick_apps;
+    return {
+      id: row.id || null,
+      user_id: String(row.user_id || userId).trim(),
+      email: String(row.email || email || "").trim().toLowerCase(),
+      onboarding_completed: Boolean(row.onboarding_completed),
+      agent_name: String(row.agent_name || defaults.agent_name).trim() || DEFAULT_AGENT_NAME,
+      user_nickname: String(row.user_nickname || "").trim(),
+      tone_prompt: String(row.tone_prompt || defaults.tone_prompt).trim() || DEFAULT_TONE_PROMPT,
+      custom_modes: cloneJsonList(modes),
+      quick_apps: cloneJsonList(apps),
+      updated_at: row.updated_at || defaults.updated_at,
+    };
+  }
+
+  async getUserConfig(userId, email = "") {
+    const uid = String(userId || "").trim();
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!uid) return buildDefaultUserConfig("", cleanEmail);
+
+    if (this._connected) {
+      const rows = await this._rest(
+        "user_agent_configs",
+        `user_id=eq.${encodeURIComponent(uid)}&select=*&limit=1`
+      );
+      if (Array.isArray(rows) && rows[0]) {
+        return this._normalizeStoredConfigRow(rows[0], uid, cleanEmail);
+      }
+      return buildDefaultUserConfig(uid, cleanEmail);
+    }
+
+    const stored = this._memConfigs.get(uid);
+    return stored ? this._normalizeStoredConfigRow(stored, uid, cleanEmail) : buildDefaultUserConfig(uid, cleanEmail);
+  }
+
+  async upsertUserConfig(userId, email = "", patch = {}, { markOnboardingComplete = true } = {}) {
+    const uid = String(userId || "").trim();
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!uid) throw new Error("Valid user_id required.");
+
+    const existing = await this.getUserConfig(uid, cleanEmail);
+    const sanitized = sanitizeUserConfigPatch(patch, existing);
+    const onboardingCompleted = markOnboardingComplete
+      ? true
+      : Boolean(patch.onboarding_completed !== undefined ? patch.onboarding_completed : existing.onboarding_completed);
+
+    const record = {
+      user_id: uid,
+      email: cleanEmail || existing.email || "",
+      onboarding_completed: onboardingCompleted,
+      agent_name: sanitized.agent_name,
+      user_nickname: sanitized.user_nickname,
+      tone_prompt: sanitized.tone_prompt,
+      custom_modes: sanitized.custom_modes,
+      quick_apps: sanitized.quick_apps,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (this._connected) {
+      const rows = await this._rest("user_agent_configs", "on_conflict=user_id", {
+        method: "POST",
+        body: record,
+        prefer: "resolution=merge-duplicates,return=representation",
+      });
+      if (Array.isArray(rows) && rows[0]) {
+        return this._normalizeStoredConfigRow(rows[0], uid, cleanEmail);
+      }
+      return this.getUserConfig(uid, cleanEmail);
+    }
+
+    const memRow = { id: existing.id || crypto.randomUUID(), ...record };
+    this._memConfigs.set(uid, memRow);
+    return this._normalizeStoredConfigRow(memRow, uid, cleanEmail);
+  }
+
+  async resetUserConfig(userId, email = "", { reopenOnboarding = false } = {}) {
+    const uid = String(userId || "").trim();
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!uid) throw new Error("Valid user_id required.");
+    const defaults = buildDefaultUserConfig(uid, cleanEmail);
+    return this.upsertUserConfig(
+      uid,
+      cleanEmail,
+      {
+        agent_name: defaults.agent_name,
+        user_nickname: defaults.user_nickname,
+        tone_prompt: defaults.tone_prompt,
+        custom_modes: defaults.custom_modes,
+        quick_apps: defaults.quick_apps,
+        onboarding_completed: !reopenOnboarding,
+      },
+      { markOnboardingComplete: !reopenOnboarding }
+    );
+  }
+
+  // -------------------------------------------------------------------------
   // Chat History & Personalized Context (Theme 7 Requirement 2)
   // -------------------------------------------------------------------------
   async logChatTurn(userId, mood = "study", role = "user", content = "") {
     const uid = String(userId || "").trim();
     const txt = String(content || "").trim();
     if (!uid || !txt) return null;
-    const cleanMood = mood === "partner" ? "partner" : "study";
+    const cleanMood = normalizeChatChannel(mood);
     const cleanRole = role === "assistant" ? "assistant" : "user";
 
     if (this._connected) {
@@ -621,14 +863,14 @@ class CloudMemoryStore {
 
   async getRecentChatHistory(userId, mood = "study", limit = 20) {
     const uid = String(userId || "").trim();
-    const cleanMood = mood === "partner" ? "partner" : "study";
+    const cleanMood = normalizeChatChannel(mood);
     const lim = Math.max(1, Math.min(50, Number(limit) || 20));
     if (!uid) return [];
 
     if (this._connected) {
       const rows = await this._rest(
         "chat_history",
-        `user_id=eq.${encodeURIComponent(uid)}&mood=eq.${cleanMood}&select=*&order=created_at.desc&limit=${lim}`
+        `user_id=eq.${encodeURIComponent(uid)}&mood=eq.${encodeURIComponent(cleanMood)}&select=*&order=created_at.desc&limit=${lim}`
       ).catch(() => []);
       return Array.isArray(rows) ? rows.slice().reverse() : [];
     }
@@ -638,17 +880,19 @@ class CloudMemoryStore {
       .slice(-lim);
   }
 
-  async getPersonalizedAgentContext(userId, userProfile = {}) {
+  async getPersonalizedAgentContext(userId, userProfile = {}, userConfig = null) {
     const uid = String(userId || "").trim();
-    const [memories, goals, suggestions] = await Promise.all([
+    const [memories, goals, suggestions, cfg] = await Promise.all([
       this.listMemories(uid),
       this.listGoals(uid),
       this.listProactiveSuggestions(uid),
+      userConfig ? Promise.resolve(userConfig) : this.getUserConfig(uid, userProfile.email),
     ]);
 
+    const preferredName = String(cfg?.user_nickname || "").trim() || userProfile.name || "Friend";
     const lines = [
       "\n=== [USER PERSONAL PROFILE & LONG-TERM AGENT CONTEXT] ===",
-      `- User Name: ${userProfile.name || "Friend"}`,
+      `- Preferred Name / Nickname: ${preferredName}`,
       `- Current Local Date & Time: ${new Date().toLocaleString("en-US", {
         weekday: "long",
         day: "2-digit",
@@ -695,3 +939,8 @@ module.exports = new CloudMemoryStore();
 module.exports.CloudMemoryStore = CloudMemoryStore;
 module.exports.normalizeCategory = normalizeCategory;
 module.exports.normalizeDomain = normalizeDomain;
+module.exports.normalizeChatChannel = normalizeChatChannel;
+module.exports.DEFAULT_CUSTOM_MODES = DEFAULT_CUSTOM_MODES;
+module.exports.DEFAULT_QUICK_APPS = DEFAULT_QUICK_APPS;
+module.exports.buildDefaultUserConfig = buildDefaultUserConfig;
+module.exports.sanitizeUserConfigPatch = sanitizeUserConfigPatch;
