@@ -163,15 +163,22 @@ function normalizeDomain(raw = "study") {
 class CloudMemoryStore {
   constructor() {
     this.url = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
-    this.key = (process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_KEY || "").trim();
+    const svcKey = String(process.env.SUPABASE_SERVICE_KEY || "").trim();
+    const altKey = String(process.env.SUPABASE_KEY || "").trim();
+    const isPubKey = (k) => {
+      if (!k) return false;
+      if (k.startsWith("sb_publishable_")) return true;
+      if (k.split(".").length === 3) {
+        try {
+          const jwtPayload = JSON.parse(Buffer.from(k.split(".")[1], "base64url").toString("utf8"));
+          return Boolean(jwtPayload && jwtPayload.role === "anon");
+        } catch {}
+      }
+      return false;
+    };
+    this.key = (!isPubKey(svcKey) && svcKey) || (!isPubKey(altKey) && altKey) || svcKey || altKey;
     const forceOffline = String(process.env.VANI_CLOUD_MEMORY_OFFLINE || "").trim() === "1";
-    this._isPublishableKey = this.key.startsWith("sb_publishable_");
-    if (!this._isPublishableKey && this.key.split(".").length === 3) {
-      try {
-        const jwtPayload = JSON.parse(Buffer.from(this.key.split(".")[1], "base64url").toString("utf8"));
-        if (jwtPayload && jwtPayload.role === "anon") this._isPublishableKey = true;
-      } catch {}
-    }
+    this._isPublishableKey = isPubKey(this.key);
     if (this._isPublishableKey) {
       console.error(
         "[Vani Config Error] SUPABASE_SERVICE_KEY appears to be a public anon/publishable key. Replace it with Supabase's secret/service_role key."
