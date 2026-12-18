@@ -1870,7 +1870,7 @@
     forgotPasswordView?.classList.add("hidden");
     if (loginTitle) loginTitle.textContent = "Welcome to Vani";
     if (loginSubtitle) {
-      loginSubtitle.textContent = "Create your personal AI account or sign in to continue across devices.";
+      loginSubtitle.textContent = "Your personal AI that remembers your goals, tone, and progress.";
     }
   }
 

@@ -292,7 +292,7 @@ class CloudMemoryStore {
 
     const existing = await this.findUserByEmail(cleanEmail);
     if (existing) {
-      const err = new Error("An account with this email already exists. Please sign in instead.");
+      const err = new Error("An account with this email already exists. Sign in instead.");
       err.statusCode = 409;
       throw err;
     }

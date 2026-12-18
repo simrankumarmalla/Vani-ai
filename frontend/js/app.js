@@ -3684,23 +3684,37 @@
     }
 
     if (mode === "setup") {
-      lockSubtitle.textContent = "Create your personal AI account or sign in to continue.";
-      $("setupEmailInput")?.focus();
+      $("setupSecQInput")?.classList.toggle("hidden", !IS_LOCAL_HOST);
+      $("setupSecAInput")?.classList.toggle("hidden", !IS_LOCAL_HOST);
+      lockSubtitle.textContent = "Your personal AI that remembers your goals, tone, and progress.";
+      $("setupNameInput")?.focus();
     } else if (mode === "recover") {
-      const hasSQ = Boolean(latestAuthStatus.hasSecurityQuestion && latestAuthStatus.securityQuestion);
-      const qHint = $("recoverQuestionMethodHint");
-      const qLabel = $("recoverSecQuestionLabel");
-      const ansInp = $("recoverSecAnsInput");
-      if (qHint) qHint.textContent = hasSQ ? "Configured" : "Not set";
-      if (qLabel) {
-        qLabel.textContent = hasSQ
-          ? `Security Question: ${latestAuthStatus.securityQuestion}`
-          : "No Security Question is configured for this account. Switch to Recovery Code or set one in Settings after signing in.";
+      const methodRow = lockRecoverView?.querySelector(".recovery-method-row");
+      methodRow?.classList.toggle("hidden", !IS_LOCAL_HOST);
+      $("recoverOtpChannel")?.classList.toggle("hidden", !IS_LOCAL_HOST);
+      $("recoverOtpEmailInput")?.classList.toggle("hidden", IS_LOCAL_HOST);
+      if (!IS_LOCAL_HOST) {
+        if ($("recoverOtpEmailInput") && $("lockEmailInput")?.value) {
+          $("recoverOtpEmailInput").value = $("lockEmailInput").value.trim();
+        }
+        setRecoveryMethod("otp");
+        lockSubtitle.textContent = "Enter your email to receive a 6-digit password reset code.";
+      } else {
+        const hasSQ = Boolean(latestAuthStatus.hasSecurityQuestion && latestAuthStatus.securityQuestion);
+        const qHint = $("recoverQuestionMethodHint");
+        const qLabel = $("recoverSecQuestionLabel");
+        const ansInp = $("recoverSecAnsInput");
+        if (qHint) qHint.textContent = hasSQ ? "Configured" : "Not set";
+        if (qLabel) {
+          qLabel.textContent = hasSQ
+            ? `Security Question: ${latestAuthStatus.securityQuestion}`
+            : "No Security Question is configured for this account. Switch to Recovery Code or set one in Settings after signing in.";
+        }
+        if (ansInp) {
+          ansInp.disabled = !hasSQ;
+        }
+        setRecoveryMethod(hasSQ ? "question" : "code");
       }
-      if (ansInp) {
-        ansInp.disabled = !hasSQ;
-      }
-      setRecoveryMethod(hasSQ ? "question" : "code");
     } else if (mode === "recovery_created") {
       lockSubtitle.textContent = "Password saved! Keep this one-time Recovery Code safe before continuing.";
     } else {
@@ -3772,6 +3786,7 @@
 
   async function submitFirstSetup() {
     setLockError("");
+    const fullName = ($("setupNameInput")?.value || "").trim();
     const recoveryEmail = ($("setupEmailInput")?.value || "").trim().toLowerCase();
     const password = $("setupPassInput").value;
     const confirm = $("setupConfirmInput").value;
@@ -3806,7 +3821,7 @@
         : {
             email: recoveryEmail,
             password,
-            name: recoveryEmail.split("@")[0],
+            name: fullName || recoveryEmail.split("@")[0],
           };
       const res = await fetch(apiUrl(endpoint), {
         method: "POST",
@@ -3844,13 +3859,58 @@
 
   async function submitRecoveryReset() {
     setLockError("");
+    const newPassword = $("recoverNewPassInput").value;
+    const confirm = $("recoverConfirmPassInput").value;
+    if (!IS_LOCAL_HOST) {
+      const email = ($("recoverOtpEmailInput")?.value || "").trim().toLowerCase();
+      const otpCode = $("recoverOtpInput").value.trim();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        setLockError("Please enter a valid email address.");
+        return;
+      }
+      if (!/^\d{6}$/.test(otpCode)) {
+        setLockError("Enter the 6-digit verification code.");
+        return;
+      }
+      if (newPassword.length < 6) {
+        setLockError("New password must be at least 6 characters.");
+        return;
+      }
+      if (newPassword !== confirm) {
+        setLockError("New passwords do not match.");
+        return;
+      }
+      try {
+        const res = await fetch(apiUrl("/api/auth/reset-password"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ email, code: otpCode, newPassword }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          setLockError(data.error || "Could not reset password.");
+          return;
+        }
+        $("recoverOtpInput").value = "";
+        $("recoverNewPassInput").value = "";
+        $("recoverConfirmPassInput").value = "";
+        if ($("lockEmailInput")) $("lockEmailInput").value = email;
+        showLockScreen("unlock");
+        $("recoverOtpStatus").textContent = "";
+        setLockError("");
+        lockSubtitle.textContent = "Password updated! Sign in with your new password.";
+      } catch (err) {
+        setLockError(`Could not reach Vani backend: ${err.message}`);
+      }
+      return;
+    }
+
     const useQuestion = selectedRecoverMethod === "question";
     const useOtp = selectedRecoverMethod === "otp";
     const recoveryCode = useQuestion ? "" : $("recoverCodeInput").value.trim();
     const securityAnswer = useQuestion ? $("recoverSecAnsInput").value : "";
     const otpCode = useOtp ? $("recoverOtpInput").value.trim() : "";
-    const newPassword = $("recoverNewPassInput").value;
-    const confirm = $("recoverConfirmPassInput").value;
     if (useOtp) {
       if (!/^\d{6}$/.test(otpCode)) {
         setLockError("Enter the 6-digit verification code.");
@@ -4002,6 +4062,32 @@
   if ($("btnRequestRecoverOtp")) {
     $("btnRequestRecoverOtp").addEventListener("click", async () => {
       setLockError("");
+      if (!IS_LOCAL_HOST) {
+        const email = ($("recoverOtpEmailInput")?.value || "").trim().toLowerCase();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          setLockError("Please enter a valid email address.");
+          return;
+        }
+        try {
+          const res = await fetch(apiUrl("/api/auth/forgot-password"), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ email }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            setLockError(data.error || "Could not send verification code.");
+            return;
+          }
+          $("recoverOtpStatus").textContent =
+            data.message || "If an account exists for that email, a 6-digit code was sent.";
+          $("recoverOtpInput")?.focus();
+        } catch (err) {
+          setLockError(`Could not reach Vani backend: ${err.message}`);
+        }
+        return;
+      }
       const channel = $("recoverOtpChannel").value;
       const res = await fetch("/api/auth/otp/request", {
         method: "POST",
@@ -4385,6 +4471,17 @@
   async function init() {
     initLockGoogleButton();
     if (!IS_LOCAL_HOST) {
+      try {
+        const meRes = await fetch(apiUrl("/api/auth/me"), { credentials: "include" });
+        if (meRes.ok) {
+          const meData = await meRes.json().catch(() => ({}));
+          if (meData?.user) {
+            isSessionUnlocked = true;
+            unlockOverlaySmooth();
+            return;
+          }
+        }
+      } catch {}
       showLockScreen("setup");
       return;
     }

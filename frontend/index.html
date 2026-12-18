@@ -570,7 +570,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
       </div>
       <h2 class="lock-title" id="lockTitle">Welcome to Vani</h2>
-      <p class="lock-subtitle" id="lockSubtitle">Create your personal AI account or sign in to continue.</p>
+      <p class="lock-subtitle" id="lockSubtitle">Your personal AI that remembers your goals, tone, and progress.</p>
       <div class="lock-error hidden" id="lockErrorMsg" role="alert"></div>
 
       <div id="lockAuthTabsWrap">
@@ -610,6 +610,7 @@
 
       <!-- Sign Up / Account Setup View (First Tab) -->
       <div id="lockSetupView" class="sec-form-stack">
+        <input type="text" id="setupNameInput" class="msg-input" placeholder="Full name" autocomplete="name" />
         <input type="email" id="setupEmailInput" class="msg-input" placeholder="Email address" autocomplete="email" />
         <div class="lock-input-wrap">
           <input type="password" id="setupPassInput" class="msg-input" placeholder="Create password (min 8 characters)" autocomplete="new-password" />
@@ -671,6 +672,7 @@
         </div>
 
         <div id="recoverByOtpGroup" class="sec-form-stack hidden">
+          <input type="email" id="recoverOtpEmailInput" class="msg-input hidden" placeholder="Enter your account email" autocomplete="email" />
           <select id="recoverOtpChannel" class="msg-input" aria-label="OTP delivery channel">
             <option value="email">Email</option>
             <option value="phone">SMS</option>
