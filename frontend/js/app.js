@@ -46,7 +46,7 @@
     const fetchOpts = Object.assign({}, options, { headers });
     if (!IS_LOCAL_HOST) fetchOpts.credentials = "include";
     const res = await fetch(apiUrl(url), fetchOpts);
-    if (res.status === 403 && !url.startsWith("/api/auth/")) {
+    if ((res.status === 401 || res.status === 403) && !url.startsWith("/api/auth/")) {
       let bodyPeek = {};
       if (url.startsWith("/api/memories")) {
         bodyPeek = await res.clone().json().catch(() => ({}));
@@ -62,7 +62,7 @@
       memorySessionToken = "";
       isSessionUnlocked = false;
       if (typeof showLockScreen === "function") {
-        showLockScreen("unlock", "Session locked. Please re-enter your Vani password.");
+        showLockScreen("unlock", "Session expired. Please sign in again.");
       }
     }
     return res;
@@ -3736,23 +3736,38 @@
       setLockError("Please enter your password.");
       return;
     }
-    const res = await fetch(apiUrl("/api/auth/login"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: IS_LOCAL_HOST ? "same-origin" : "include",
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) {
-      setLockError(data.error || "Incorrect email or password.");
-      return;
+    const btn = $("btnLockUnlock");
+    const prevLabel = btn ? btn.textContent : "Sign In";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Signing In...";
     }
-    $("lockPasswordInput").value = "";
-    authSessionToken = data.token;
-    latestAuthStatus = data.status || latestAuthStatus;
-    isSessionUnlocked = true;
-    await autoFetchMemorySession(password);
-    unlockOverlaySmooth();
+    try {
+      const res = await fetch(apiUrl("/api/auth/login"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: IS_LOCAL_HOST ? "same-origin" : "include",
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setLockError(data.error || `Sign In failed (HTTP ${res.status}).`);
+        return;
+      }
+      $("lockPasswordInput").value = "";
+      authSessionToken = data.token;
+      latestAuthStatus = data.status || latestAuthStatus;
+      isSessionUnlocked = true;
+      if (IS_LOCAL_HOST) await autoFetchMemorySession(password);
+      unlockOverlaySmooth();
+    } catch (err) {
+      setLockError(`Could not connect to Vani backend (${err.message || "Network error"}). Please try again in a moment.`);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = prevLabel;
+      }
+    }
   }
 
   async function submitFirstSetup() {
@@ -3764,46 +3779,66 @@
       setLockError("Please enter a valid email address.");
       return;
     }
+    const minLen = IS_LOCAL_HOST ? 8 : 6;
+    if (password.length < minLen) {
+      setLockError(`Password must be at least ${minLen} characters.`);
+      return;
+    }
     if (password !== confirm) {
       setLockError("Passwords do not match.");
       return;
     }
-    const endpoint = IS_LOCAL_HOST ? "/api/auth/setup" : "/api/auth/signup";
-    const payload = IS_LOCAL_HOST
-      ? {
-          password,
-          recoveryEmail,
-          securityQuestion: $("setupSecQInput").value.trim(),
-          securityAnswer: $("setupSecAInput").value,
-        }
-      : {
-          email: recoveryEmail,
-          password,
-          name: recoveryEmail.split("@")[0],
-        };
-    const res = await fetch(apiUrl(endpoint), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: IS_LOCAL_HOST ? "same-origin" : "include",
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data.ok) {
-      setLockError(data.error || "Could not create account.");
-      return;
+    const btn = $("btnLockSetup");
+    const prevLabel = btn ? btn.textContent : "Create Account";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Creating Account...";
     }
-    authSessionToken = data.token;
-    latestAuthStatus = data.status || latestAuthStatus;
-    isSessionUnlocked = true;
-    $("setupPassInput").value = "";
-    $("setupConfirmInput").value = "";
-    $("setupSecAInput").value = "";
-    if (data.recoveryCode) {
-      await autoFetchMemorySession(password);
-      $("lockCreatedRecoveryCode").textContent = `RECOVERY CODE: ${data.recoveryCode}`;
-      showLockScreen("recovery_created");
-    } else {
-      unlockOverlaySmooth();
+    try {
+      const endpoint = IS_LOCAL_HOST ? "/api/auth/setup" : "/api/auth/signup";
+      const payload = IS_LOCAL_HOST
+        ? {
+            password,
+            recoveryEmail,
+            securityQuestion: $("setupSecQInput").value.trim(),
+            securityAnswer: $("setupSecAInput").value,
+          }
+        : {
+            email: recoveryEmail,
+            password,
+            name: recoveryEmail.split("@")[0],
+          };
+      const res = await fetch(apiUrl(endpoint), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: IS_LOCAL_HOST ? "same-origin" : "include",
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setLockError(data.error || `Could not create account (HTTP ${res.status}).`);
+        return;
+      }
+      authSessionToken = data.token;
+      latestAuthStatus = data.status || latestAuthStatus;
+      isSessionUnlocked = true;
+      $("setupPassInput").value = "";
+      $("setupConfirmInput").value = "";
+      $("setupSecAInput").value = "";
+      if (data.recoveryCode) {
+        await autoFetchMemorySession(password);
+        $("lockCreatedRecoveryCode").textContent = `RECOVERY CODE: ${data.recoveryCode}`;
+        showLockScreen("recovery_created");
+      } else {
+        unlockOverlaySmooth();
+      }
+    } catch (err) {
+      setLockError(`Could not connect to Vani backend (${err.message || "Network error"}). Please try again in a moment.`);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = prevLabel;
+      }
     }
   }
 
@@ -3958,6 +3993,11 @@
   $("btnLockForgot").addEventListener("click", () => showLockScreen("recover"));
   $("btnLockBack").addEventListener("click", () => showLockScreen("unlock"));
   $("btnLockSetup").addEventListener("click", submitFirstSetup);
+  ["setupEmailInput", "setupPassInput", "setupConfirmInput", "setupSecAInput"].forEach((id) => {
+    $(id)?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submitFirstSetup();
+    });
+  });
   $("btnLockRecover").addEventListener("click", submitRecoveryReset);
   if ($("btnRequestRecoverOtp")) {
     $("btnRequestRecoverOtp").addEventListener("click", async () => {

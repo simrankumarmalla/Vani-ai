@@ -146,17 +146,22 @@ function createApp() {
   );
 
   const allowedOrigins = resolveAllowedOrigins();
+  function isAllowedOrigin(origin) {
+    if (!origin) return true;
+    const norm = String(origin).trim().replace(/\/+$/, "");
+    if (allowedOrigins.includes("*") || allowedOrigins.includes(norm)) return true;
+    if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(norm)) return true;
+    if (/^https:\/\/[a-z0-9.-]+\.vercel\.app$/i.test(norm)) return true;
+    return false;
+  }
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin) return callback(null, true);
-        const norm = origin.replace(/\/+$/, "");
-        if (allowedOrigins.includes(norm) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(norm)) {
-          return callback(null, true);
-        }
-        return callback(new Error("Origin not allowed by CORS policy"));
+        return callback(null, isAllowedOrigin(origin));
       },
       credentials: true,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization", "X-Vani-Token", "X-Vani-Memory-Token"],
     })
   );
 
