@@ -40,8 +40,8 @@
       headers,
       credentials: "include",
     }));
-    if (res.status === 401 && url !== "/api/auth/me" && url !== "/api/auth/google") {
-      showGoogleLogin("Session expired. Please sign in with Google again.");
+    if (res.status === 401 && !String(url).startsWith("/api/auth/")) {
+      showGoogleLogin("Session expired. Please sign in again.");
     }
     return res;
   }
@@ -166,8 +166,17 @@
 
   const googleLoginOverlay = $("googleLoginOverlay");
   const loginErrorMsg = $("loginErrorMsg");
+  const authTabLogin = $("authTabLogin");
+  const authTabRegister = $("authTabRegister");
+  const emailAuthForm = $("emailAuthForm");
+  const authNameWrap = $("authNameWrap");
+  const authNameInput = $("authNameInput");
+  const authEmailInput = $("authEmailInput");
+  const authPasswordInput = $("authPasswordInput");
+  const btnAuthPassToggle = $("btnAuthPassToggle");
+  const btnAuthSubmit = $("btnAuthSubmit");
+  const authGoogleDivider = $("authGoogleDivider");
   const googleSignInBtnWrap = $("googleSignInBtnWrap");
-  const loginConfigNote = $("loginConfigNote");
 
   const micPopup = $("micPopup");
   const micPopupStatus = $("micPopupStatus");
@@ -1758,12 +1767,73 @@
   btnRefreshProactive.addEventListener("click", () => refreshProactiveSuggestions(true));
 
   // -------------------------------------------------------------------------
-  // Google OAuth 2.0 Sign-In Gate & Session Lifecycle
+  // Public Email/Password & Optional Google OAuth 2.0 Sign-In Gate
   // -------------------------------------------------------------------------
+  let isRegisterAuthMode = false;
+  function setAuthMode(registerMode) {
+    isRegisterAuthMode = Boolean(registerMode);
+    authTabLogin?.classList.toggle("active", !isRegisterAuthMode);
+    authTabRegister?.classList.toggle("active", isRegisterAuthMode);
+    authTabLogin?.setAttribute("aria-selected", String(!isRegisterAuthMode));
+    authTabRegister?.setAttribute("aria-selected", String(isRegisterAuthMode));
+    authNameWrap?.classList.toggle("hidden", !isRegisterAuthMode);
+    if (btnAuthSubmit) btnAuthSubmit.textContent = isRegisterAuthMode ? "Create Account" : "Sign In";
+    if (authPasswordInput) {
+      authPasswordInput.setAttribute("autocomplete", isRegisterAuthMode ? "new-password" : "current-password");
+    }
+    loginErrorMsg?.classList.add("hidden");
+  }
+  authTabLogin?.addEventListener("click", () => setAuthMode(false));
+  authTabRegister?.addEventListener("click", () => setAuthMode(true));
+
+  btnAuthPassToggle?.addEventListener("click", () => {
+    if (!authPasswordInput) return;
+    const isHidden = authPasswordInput.type === "password";
+    authPasswordInput.type = isHidden ? "text" : "password";
+    btnAuthPassToggle.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+  });
+
+  emailAuthForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const email = String(authEmailInput?.value || "").trim().toLowerCase();
+    const password = String(authPasswordInput?.value || "");
+    const name = String(authNameInput?.value || "").trim();
+    if (!email || !password) {
+      showGoogleLogin("Please enter both email and password.");
+      return;
+    }
+    if (isRegisterAuthMode && password.length < 6) {
+      showGoogleLogin("Password must be at least 6 characters.");
+      return;
+    }
+    const route = isRegisterAuthMode ? "/api/auth/register" : "/api/auth/login";
+    if (btnAuthSubmit) btnAuthSubmit.disabled = true;
+    try {
+      const res = await authFetch(route, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(isRegisterAuthMode ? { email, password, name } : { email, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        showGoogleLogin(data.error || "Authentication failed.");
+        return;
+      }
+      if (data.token) sessionBearerToken = data.token;
+      if (authPasswordInput) authPasswordInput.value = "";
+      await applyAuthenticatedUser(data.user);
+    } catch (err) {
+      showGoogleLogin(`Could not reach Vani backend: ${err.message}`);
+    } finally {
+      if (btnAuthSubmit) btnAuthSubmit.disabled = false;
+    }
+  });
+
   function showGoogleLogin(msg = "") {
     isSessionReady = false;
     document.documentElement.dataset.locked = "true";
     googleLoginOverlay.classList.remove("hidden");
+    if (authPasswordInput) authPasswordInput.value = "";
     if (msg) {
       loginErrorMsg.textContent = msg;
       loginErrorMsg.classList.remove("hidden");
@@ -1867,10 +1937,12 @@
       } catch {}
     }
     if (!clientId) {
-      loginConfigNote.textContent = "Backend GOOGLE_CLIENT_ID is not configured yet.";
-      loginConfigNote.classList.remove("hidden");
+      authGoogleDivider?.classList.add("hidden");
+      googleSignInBtnWrap?.classList.add("hidden");
       return;
     }
+    authGoogleDivider?.classList.remove("hidden");
+    googleSignInBtnWrap?.classList.remove("hidden");
     const waitGsi = () => {
       if (window.google?.accounts?.id) {
         window.google.accounts.id.initialize({

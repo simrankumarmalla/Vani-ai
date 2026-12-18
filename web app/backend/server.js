@@ -136,11 +136,65 @@ function createApp() {
     });
   });
 
+  function issueUserSession(res, req, user, statusCode = 200) {
+    const publicUser = {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      avatar_url: user.avatar_url || "",
+    };
+    const sessionToken = auth.signSessionToken(publicUser);
+    res.cookie(auth.SESSION_COOKIE_NAME, sessionToken, auth.getSessionCookieOptions(req));
+    return res.status(statusCode).json({
+      ok: true,
+      user: publicUser,
+      token: sessionToken,
+    });
+  }
+
   app.get("/api/auth/config", (req, res) => {
     res.json({
       ok: true,
       googleClientId: auth.getGoogleClientId(),
+      emailAuthEnabled: true,
     });
+  });
+
+  app.post("/api/auth/register", authLimiter, async (req, res) => {
+    try {
+      const email = String(req.body?.email || "").trim().toLowerCase();
+      const password = String(req.body?.password || "");
+      const name = String(req.body?.name || "").trim();
+      const passwordHash = auth.hashPassword(password);
+      const user = await memory.registerEmailUser({ email, passwordHash, name });
+      return issueUserSession(res, req, user, 201);
+    } catch (err) {
+      const status = err.statusCode || 400;
+      return res.status(status).json({
+        ok: false,
+        error: redactSecrets(err.message || "Registration failed."),
+      });
+    }
+  });
+
+  app.post("/api/auth/login", authLimiter, async (req, res) => {
+    try {
+      const email = String(req.body?.email || "").trim().toLowerCase();
+      const password = String(req.body?.password || "");
+      if (!email || !password) {
+        return res.status(400).json({ ok: false, error: "Email and password are required." });
+      }
+      const userRow = await memory.findUserByEmail(email);
+      if (!userRow || !userRow.password_hash || !auth.verifyPassword(password, userRow.password_hash)) {
+        return res.status(401).json({ ok: false, error: "Invalid email or password." });
+      }
+      return issueUserSession(res, req, userRow, 200);
+    } catch (err) {
+      return res.status(401).json({
+        ok: false,
+        error: redactSecrets(err.message || "Login failed."),
+      });
+    }
   });
 
   app.post("/api/auth/google", authLimiter, async (req, res) => {
@@ -148,18 +202,7 @@ function createApp() {
       const idToken = String(req.body?.credential || req.body?.idToken || "").trim();
       const googleProfile = await auth.verifyGoogleIdToken(idToken);
       const user = await memory.upsertGoogleUser(googleProfile);
-      const sessionToken = auth.signSessionToken(user);
-      res.cookie(auth.SESSION_COOKIE_NAME, sessionToken, auth.getSessionCookieOptions(req));
-      return res.json({
-        ok: true,
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          avatar_url: user.avatar_url,
-        },
-        token: sessionToken,
-      });
+      return issueUserSession(res, req, user, 200);
     } catch (err) {
       return res.status(401).json({
         ok: false,

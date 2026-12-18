@@ -5,15 +5,18 @@
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- 1. Authenticated Google Users
+-- 1. Authenticated Users (Google OAuth & Email/Password)
 CREATE TABLE IF NOT EXISTS public.users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   google_sub TEXT UNIQUE NOT NULL,
   email TEXT UNIQUE NOT NULL,
   name TEXT DEFAULT '',
   avatar_url TEXT DEFAULT '',
+  password_hash TEXT DEFAULT '',
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS password_hash TEXT DEFAULT '';
 
 -- 2. Long-Term Personal Memories (per user_id)
 CREATE TABLE IF NOT EXISTS public.user_memories (

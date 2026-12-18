@@ -484,20 +484,38 @@
     </div>
   </div>
 
-  <!-- Liquid Glass Google OAuth 2.0 Sign-In Gate -->
+  <!-- Liquid Glass Public Sign-In & Registration Gate (Email/Password + Optional Google OAuth) -->
   <div class="lock-overlay" id="googleLoginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
     <div class="lock-card">
-      <div class="lock-badge google-badge" aria-hidden="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.9-5.4 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.5 14.6 2.5 12 2.5 6.8 2.5 2.5 6.8 2.5 12S6.8 21.5 12 21.5c6.9 0 9.1-4.8 9.1-7.3 0-.5-.1-.9-.1-1.3H12Z"/>
-          <path fill="#34A853" d="M3.7 15.6 2.5 18.9C4.2 21 7.8 22.5 12 22.5c3.5 0 6.5-1.2 8.6-3.2l-3.9-3c-1.1.7-2.6 1.3-4.7 1.3-3.6 0-6.6-2.4-7.7-5.7Z" opacity="0.01"/>
-        </svg>
+      <div class="lock-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
       </div>
       <h2 class="lock-title" id="loginTitle">VANI — Personal Assistant</h2>
-      <p class="lock-subtitle" id="loginSubtitle">Sign in with your Google account to access your private memories, goals, and adaptive plans.</p>
+      <p class="lock-subtitle" id="loginSubtitle">Sign in or create your free account to unlock your custom tone, modes, Quick Apps, memories, and goals.</p>
+
+      <div class="auth-mode-tabs" role="tablist" aria-label="Authentication mode">
+        <button type="button" class="auth-mode-tab active" id="authTabLogin" role="tab" aria-selected="true">Sign In</button>
+        <button type="button" class="auth-mode-tab" id="authTabRegister" role="tab" aria-selected="false">Create Account</button>
+      </div>
+
       <div class="lock-error hidden" id="loginErrorMsg"></div>
-      <div id="googleSignInBtnWrap" class="google-btn-wrap"></div>
-      <div class="lock-notice-info hidden" id="loginConfigNote"></div>
+
+      <form id="emailAuthForm" class="sec-form-stack" novalidate>
+        <div id="authNameWrap" class="hidden">
+          <input type="text" id="authNameInput" class="msg-input" style="width:100%;" maxlength="80" placeholder="Your name (e.g., Alex)" autocomplete="name" />
+        </div>
+        <input type="email" id="authEmailInput" class="msg-input" placeholder="Email address" autocomplete="email" required />
+        <div class="lock-input-wrap">
+          <input type="password" id="authPasswordInput" class="msg-input" placeholder="Password (min 6 characters)" autocomplete="current-password" required />
+          <button type="button" class="eye-toggle-btn" id="btnAuthPassToggle" aria-label="Show password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <button type="submit" class="lock-btn-primary" id="btnAuthSubmit">Sign In</button>
+      </form>
+
+      <div class="auth-or-divider hidden" id="authGoogleDivider"><span>or</span></div>
+      <div id="googleSignInBtnWrap" class="google-btn-wrap hidden"></div>
     </div>
   </div>
 

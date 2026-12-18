@@ -142,11 +142,39 @@ function requireAuth(req, res, next) {
   return next();
 }
 
+function hashPassword(password) {
+  const pwd = String(password || "");
+  if (pwd.length < 6) {
+    throw new Error("Password must be at least 6 characters.");
+  }
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(pwd, salt, 64).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPassword(password, storedHash) {
+  const pwd = String(password || "");
+  const parts = String(storedHash || "").split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const [, salt, hexKey] = parts;
+  if (!salt || !hexKey) return false;
+  try {
+    const derived = crypto.scryptSync(pwd, salt, 64);
+    const expected = Buffer.from(hexKey, "hex");
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
   SESSION_COOKIE_NAME,
   getGoogleClientId,
   setGoogleVerifierForTest,
   verifyGoogleIdToken,
+  hashPassword,
+  verifyPassword,
   signSessionToken,
   verifySessionToken,
   extractSessionTokenFromRequest,

@@ -224,6 +224,83 @@ class CloudMemoryStore {
   // -------------------------------------------------------------------------
   // Users
   // -------------------------------------------------------------------------
+  _toPublicUser(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      email: row.email || "",
+      name: row.name || "",
+      avatar_url: row.avatar_url || "",
+    };
+  }
+
+  async findUserByEmail(email) {
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!cleanEmail) return null;
+
+    if (this._connected) {
+      const rows = await this._rest("users", `email=eq.${encodeURIComponent(cleanEmail)}&select=*&limit=1`);
+      return Array.isArray(rows) && rows[0] ? rows[0] : null;
+    }
+
+    for (const u of this._memUsers.values()) {
+      if (u.email === cleanEmail) return u;
+    }
+    return null;
+  }
+
+  async registerEmailUser({ email, passwordHash, name = "" }) {
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      const err = new Error("Please enter a valid email address.");
+      err.statusCode = 400;
+      throw err;
+    }
+    if (!passwordHash) {
+      const err = new Error("Password is required.");
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const existing = await this.findUserByEmail(cleanEmail);
+    if (existing) {
+      const err = new Error("An account with this email already exists. Please sign in instead.");
+      err.statusCode = 409;
+      throw err;
+    }
+
+    const cleanName = String(name || cleanEmail.split("@")[0] || "User").trim().slice(0, 80);
+    const subKey = `email:${cleanEmail}`;
+
+    if (this._connected) {
+      const rows = await this._rest("users", "", {
+        method: "POST",
+        body: {
+          google_sub: subKey,
+          email: cleanEmail,
+          name: cleanName,
+          avatar_url: "",
+          password_hash: passwordHash,
+        },
+        prefer: "return=representation",
+      });
+      const created = Array.isArray(rows) ? rows[0] : rows;
+      return this._toPublicUser(created);
+    }
+
+    const created = {
+      id: crypto.randomUUID(),
+      google_sub: subKey,
+      email: cleanEmail,
+      name: cleanName,
+      avatar_url: "",
+      password_hash: passwordHash,
+      created_at: new Date().toISOString(),
+    };
+    this._memUsers.set(created.id, created);
+    return this._toPublicUser(created);
+  }
+
   async upsertGoogleUser({ google_sub, email, name, avatar_url }) {
     const cleanEmail = String(email || "").trim().toLowerCase();
     const cleanSub = String(google_sub || "").trim();
@@ -240,16 +317,16 @@ class CloudMemoryStore {
         },
         prefer: "resolution=merge-duplicates,return=representation",
       });
-      if (Array.isArray(rows) && rows[0]) return rows[0];
+      if (Array.isArray(rows) && rows[0]) return this._toPublicUser(rows[0]);
       const existing = await this._rest("users", `google_sub=eq.${encodeURIComponent(cleanSub)}&limit=1`);
-      if (Array.isArray(existing) && existing[0]) return existing[0];
+      if (Array.isArray(existing) && existing[0]) return this._toPublicUser(existing[0]);
     }
 
     for (const u of this._memUsers.values()) {
       if (u.google_sub === cleanSub || u.email === cleanEmail) {
         u.name = String(name || u.name);
         u.avatar_url = String(avatar_url || u.avatar_url);
-        return u;
+        return this._toPublicUser(u);
       }
     }
     const created = {
@@ -258,10 +335,11 @@ class CloudMemoryStore {
       email: cleanEmail,
       name: String(name || "").trim(),
       avatar_url: String(avatar_url || "").trim(),
+      password_hash: "",
       created_at: new Date().toISOString(),
     };
     this._memUsers.set(created.id, created);
-    return created;
+    return this._toPublicUser(created);
   }
 
   // -------------------------------------------------------------------------
