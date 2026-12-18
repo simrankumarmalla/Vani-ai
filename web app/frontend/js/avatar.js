@@ -1,7 +1,12 @@
 (() => {
   const canvas = document.getElementById("avatarCanvas");
   const viewport = document.getElementById("stageViewport");
+  const portraitShell = document.getElementById("avatarPortraitShell");
+  const portraitImgEl = document.getElementById("avatarPortraitImg");
   if (!canvas || !viewport) return;
+
+  const DEFAULT_AVATAR_SRC = "./assets/vani-avatar.png?v=20261218";
+  const FALLBACK_AVATAR_SRC = "./assets/vani_avatar.png?v=20261218";
 
   let dispW = 560;
   let dispH = 480;
@@ -17,11 +22,15 @@
   let texReady = false;
   let texW = 2048;
   let texH = 2201;
-  let nextBlinkAt = performance.now() + 2600;
+  let activeAvatarSrc = DEFAULT_AVATAR_SRC;
+  let nextBlinkAt = performance.now() + 2800 + Math.random() * 1400;
   let blinkStart = 0;
-  const BLINK_DURATION_MS = 320;
+  let pendingDoubleBlink = false;
+  const BLINK_CLOSE_MS = 110;
+  const BLINK_OPEN_MS = 140;
+  const BLINK_DURATION_MS = BLINK_CLOSE_MS + BLINK_OPEN_MS;
 
-  // Exact measured defaults from 4K assets/vani_avatar.png (refined automatically via pixel scan on load)
+  // Exact measured defaults from 4K assets/vani-avatar.png (refined automatically via pixel scan on load)
   let eyeGeo = {
     l: { cx: 0.3743, cy: 0.3988, rx: 0.068, topY: 0.3768, botY: 0.4248, skinTop: 0.3578, skinBot: 0.3738 },
     r: { cx: 0.6177, cy: 0.3942, rx: 0.068, topY: 0.3722, botY: 0.4202, skinTop: 0.3532, skinBot: 0.3692 },
@@ -31,6 +40,22 @@
   let lastLipState = { openness: 0, upperLip: 0, lowerLip: 0, mid: 0, aa: 0, ee: 0, oo: 0, ff: 0, pp: 0 };
   let isAttentiveListening = false;
   let attentiveBlend = 0;
+  let currentExpression = "neutral";
+  let curCheekWarmth = 0.12;
+  let curCatchlight = 0.18;
+  let curSmileLift = 0.15;
+  let curBlinkAmount = 0;
+  let curBreath = 0;
+
+  const EXPRESSION_PRESETS = {
+    neutral: { cheek: 0.10, catchlight: 0.18, smile: 0.12 },
+    focused: { cheek: 0.08, catchlight: 0.24, smile: 0.08 },
+    warm: { cheek: 0.48, catchlight: 0.32, smile: 0.36 },
+    soft: { cheek: 0.36, catchlight: 0.26, smile: 0.28 },
+    excited: { cheek: 0.62, catchlight: 0.46, smile: 0.52 },
+    playful: { cheek: 0.54, catchlight: 0.40, smile: 0.48 },
+    thoughtful: { cheek: 0.14, catchlight: 0.22, smile: 0.05 },
+  };
 
   window.vaniAudioLevel = 0;
   window.vaniAvatar = {
@@ -46,11 +71,34 @@
     setAttentiveListening(val) {
       isAttentiveListening = Boolean(val);
     },
+    setExpression(expr = "neutral") {
+      const clean = String(expr || "neutral").trim().toLowerCase();
+      currentExpression = EXPRESSION_PRESETS[clean] ? clean : "neutral";
+    },
+    setAvatarSrc(customSrc = "") {
+      loadPortraitTexture(customSrc || DEFAULT_AVATAR_SRC);
+    },
     triggerBlinkForTest(progress = 0) {
       window._forcedBlink = progress;
     },
     getDebugState() {
-      return { restReady: texReady, isSpeaking, isAttentiveListening, eyeGeo, lipSeamY, texW, texH, lip: { ...lastLipState } };
+      return {
+        restReady: texReady,
+        avatarSrc: activeAvatarSrc,
+        isSpeaking,
+        isAttentiveListening,
+        expression: currentExpression,
+        blinkAmount: curBlinkAmount,
+        breath: curBreath,
+        catchlight: curCatchlight,
+        cheekWarmth: curCheekWarmth,
+        smileLift: curSmileLift,
+        eyeGeo,
+        lipSeamY,
+        texW,
+        texH,
+        lip: { ...lastLipState },
+      };
     },
   };
   canvas.classList.add("is-idle");
@@ -106,6 +154,9 @@
     uniform float uHeadRoll;
     uniform float uBreath;
     uniform float uActiveGlow;
+    uniform float uCatchlight;
+    uniform float uCheekWarmth;
+    uniform float uSmileLift;
     uniform vec3 uHaloBase;
     uniform vec3 uHaloActive;
 
@@ -339,6 +390,22 @@
         col = applyInPlaceBlink(col, faceUV, uEyeR, uEyeSkinR, uBlink);
       }
 
+      // 4. Eye Catchlight & Subtle Cheek Warmth (Emotional Micro-Expressions)
+      float eyeVis = 1.0 - smoothstep(0.15, 0.72, uBlink);
+      vec2 glintL = (faceUV - vec2(uEyeL.x - 0.008, (uEyeL.z + uEyeL.w) * 0.5 - 0.006)) / vec2(0.011, 0.009);
+      vec2 glintR = (faceUV - vec2(uEyeR.x - 0.008, (uEyeR.z + uEyeR.w) * 0.5 - 0.006)) / vec2(0.011, 0.009);
+      float glintMask = (exp(-3.2 * dot(glintL, glintL)) + exp(-3.2 * dot(glintR, glintR))) * eyeVis * uCatchlight * 0.24;
+      col = mix(col, vec3(1.0, 0.99, 0.97), clamp(glintMask, 0.0, 0.26));
+
+      vec2 cheekL = (faceUV - vec2(0.325, 0.528)) / vec2(0.068, 0.044);
+      vec2 cheekR = (faceUV - vec2(0.675, 0.524)) / vec2(0.068, 0.044);
+      float blushMask = (exp(-2.2 * dot(cheekL, cheekL)) + exp(-2.2 * dot(cheekR, cheekR))) * clamp(uCheekWarmth, 0.0, 1.0) * 0.14;
+      col = mix(col, col * vec3(1.05, 0.94, 0.96) + vec3(0.12, 0.03, 0.05), clamp(blushMask, 0.0, 0.16));
+
+      // Subtle relaxed lip corner glow lift for warm/excited moods
+      float cornerMask = smoothstep(0.045, 0.092, abs(faceUV.x - 0.500)) * smoothstep(0.115, 0.088, abs(faceUV.x - 0.500)) * exp(-7.0 * pow((faceUV.y - uLipSeamY) / 0.032, 2.0));
+      col += vec3(0.025, 0.012, 0.016) * cornerMask * clamp(uSmileLift, 0.0, 1.0);
+
       float edgeAA = smoothstep(0.0, -2.5, dist);
       vec3 finalCol = mix(uHaloBase, col, edgeAA);
       gl_FragColor = vec4(finalCol, 1.0);
@@ -399,6 +466,9 @@
   const uHeadRoll = uni("uHeadRoll");
   const uBreath = uni("uBreath");
   const uActiveGlow = uni("uActiveGlow");
+  const uCatchlight = uni("uCatchlight");
+  const uCheekWarmth = uni("uCheekWarmth");
+  const uSmileLift = uni("uSmileLift");
   const uHaloBase = uni("uHaloBase");
   const uHaloActive = uni("uHaloActive");
   const uEyeL = uni("uEyeL");
@@ -467,30 +537,49 @@
     return bestY;
   }
 
-  const img = new Image();
-  img.crossOrigin = "anonymous";
-  img.src = "/assets/vani_avatar.png?v=20261206";
-  img.onload = () => {
-    texW = img.naturalWidth || 2048;
-    texH = img.naturalHeight || 2201;
+  let activeLoadToken = 0;
+  function loadPortraitTexture(targetSrc, allowFallback = true) {
+    const token = ++activeLoadToken;
+    const src = String(targetSrc || DEFAULT_AVATAR_SRC).trim() || DEFAULT_AVATAR_SRC;
+    activeAvatarSrc = src;
+    if (portraitImgEl) portraitImgEl.src = src;
 
-    gl.bindTexture(gl.TEXTURE_2D, mainTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      if (token !== activeLoadToken) return;
+      texW = img.naturalWidth || 2048;
+      texH = img.naturalHeight || 2201;
 
-    const probeCanvas = document.createElement("canvas");
-    const pw = 590, ph = Math.round(590 * (texH / texW));
-    probeCanvas.width = pw;
-    probeCanvas.height = ph;
-    const pctx = probeCanvas.getContext("2d", { willReadFrequently: true });
-    pctx.drawImage(img, 0, 0, pw, ph);
+      gl.bindTexture(gl.TEXTURE_2D, mainTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
 
-    eyeGeo = {
-      l: detectEyeRegion(pctx, pw, ph, 0.30, 0.44, 0.365, 0.432),
-      r: detectEyeRegion(pctx, pw, ph, 0.555, 0.70, 0.365, 0.432),
+      try {
+        const probeCanvas = document.createElement("canvas");
+        const pw = 590, ph = Math.round(590 * (texH / texW));
+        probeCanvas.width = pw;
+        probeCanvas.height = ph;
+        const pctx = probeCanvas.getContext("2d", { willReadFrequently: true });
+        pctx.drawImage(img, 0, 0, pw, ph);
+
+        eyeGeo = {
+          l: detectEyeRegion(pctx, pw, ph, 0.30, 0.44, 0.365, 0.432),
+          r: detectEyeRegion(pctx, pw, ph, 0.555, 0.70, 0.365, 0.432),
+        };
+        lipSeamY = detectLipSeamY(pctx, pw, ph);
+      } catch {}
+      texReady = true;
+      portraitShell?.classList.add("is-webgl-ready");
     };
-    lipSeamY = detectLipSeamY(pctx, pw, ph);
-    texReady = true;
-  };
+    img.onerror = () => {
+      if (token !== activeLoadToken) return;
+      if (allowFallback && src !== FALLBACK_AVATAR_SRC) {
+        loadPortraitTexture(FALLBACK_AVATAR_SRC, false);
+      }
+    };
+    img.src = src;
+  }
+  loadPortraitTexture(DEFAULT_AVATAR_SRC, true);
 
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -521,37 +610,58 @@
       pp: lip.pp || 0,
     };
 
-    const breathPhase = now * ((Math.PI * 2) / 4000);
+    const breathPhase = now * ((Math.PI * 2) / 4200);
     const breath = Math.sin(breathPhase);
+    curBreath = breath;
 
-    const swayPhase = now * 0.0011;
+    const swayPhase = now * 0.00105;
     const talkAmp = isSpeaking ? (0.35 + (lip.openness || 0) * 0.85) : 0;
     const audioRms = isSpeaking ? Math.max(0, Math.min(1, lip.audioLevel || window.vaniAudioLevel || 0)) : 0;
     attentiveBlend += ((isAttentiveListening && !isSpeaking ? 1 : 0) - attentiveBlend) * Math.min(1, haloDt * 6.5);
-    const headYaw = Math.sin(swayPhase * 0.82) * (0.014 + talkAmp * 0.012);
+
+    const exprCfg = EXPRESSION_PRESETS[currentExpression] || EXPRESSION_PRESETS.neutral;
+    const exprBlend = Math.min(1, haloDt * 5.0);
+    const tgtCheek = Math.min(1, exprCfg.cheek + audioRms * 0.28 + (document.documentElement.dataset.mood === "partner" ? 0.14 : 0));
+    const tgtCatchlight = Math.min(1, exprCfg.catchlight + attentiveBlend * 0.45 + audioRms * 0.16);
+    const tgtSmile = Math.min(1, exprCfg.smile + (isSpeaking ? 0.08 : 0));
+    curCheekWarmth += (tgtCheek - curCheekWarmth) * exprBlend;
+    curCatchlight += (tgtCatchlight - curCatchlight) * exprBlend;
+    curSmileLift += (tgtSmile - curSmileLift) * exprBlend;
+
+    const headYaw = Math.sin(swayPhase * 0.82) * (0.012 + talkAmp * 0.012);
     const headPitch =
-      Math.sin(swayPhase * 1.15) * 0.006 +
+      Math.sin(swayPhase * 1.15) * 0.005 +
       (isSpeaking ? Math.sin(now * 0.009) * (0.004 + audioRms * 0.014) : 0) -
-      attentiveBlend * 0.014;
+      attentiveBlend * 0.016;
     const headRoll =
-      Math.sin(swayPhase * 0.65 + 0.5) * (0.022 + talkAmp * 0.014) +
-      attentiveBlend * 0.042;
+      Math.sin(swayPhase * 0.65 + 0.5) * (0.020 + talkAmp * 0.012) +
+      attentiveBlend * 0.044;
 
     let blinkAmount = 0;
     if (typeof window._forcedBlink === "number" && window._forcedBlink > 0) {
       blinkAmount = Math.min(1, window._forcedBlink);
     } else if (blinkStart > 0) {
-      const t = (now - blinkStart) / BLINK_DURATION_MS;
-      if (t >= 1.0) {
+      const elapsed = now - blinkStart;
+      if (elapsed >= BLINK_DURATION_MS) {
         blinkStart = 0;
-        nextBlinkAt = now + 3500 + Math.random() * 1500;
+        if (!pendingDoubleBlink && Math.random() < 0.18) {
+          pendingDoubleBlink = true;
+          nextBlinkAt = now + 180;
+        } else {
+          pendingDoubleBlink = false;
+          nextBlinkAt = now + 2800 + Math.random() * 3400;
+        }
+      } else if (elapsed < BLINK_CLOSE_MS) {
+        const p = elapsed / BLINK_CLOSE_MS;
+        blinkAmount = p * p * (3 - 2 * p);
       } else {
-        const shaped = t < 0.38 ? (t / 0.38) : (1.0 - (t - 0.38) / 0.62);
-        blinkAmount = Math.pow(Math.sin(shaped * Math.PI * 0.5), 1.25);
+        const p = (elapsed - BLINK_CLOSE_MS) / BLINK_OPEN_MS;
+        blinkAmount = 1.0 - p * p * (3 - 2 * p);
       }
     } else if (now >= nextBlinkAt) {
       blinkStart = now;
     }
+    curBlinkAmount = blinkAmount;
 
     const pH = Math.max(200, canvasH * 0.89);
     const pW = Math.max(190, Math.min(canvasW * 0.86, pH * (texW / Math.max(1, texH))));
@@ -585,6 +695,9 @@
     gl.uniform1f(uHeadRoll, headRoll);
     gl.uniform1f(uBreath, breath);
     gl.uniform1f(uActiveGlow, isSpeaking || isThinking ? 1.0 : 0.0);
+    gl.uniform1f(uCatchlight, curCatchlight);
+    gl.uniform1f(uCheekWarmth, curCheekWarmth);
+    gl.uniform1f(uSmileLift, curSmileLift);
 
     const ds = document.documentElement.dataset;
     const isMorphing = ds.morphing === "true";

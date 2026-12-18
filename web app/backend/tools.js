@@ -4,11 +4,11 @@ const WEB_QUICK_APPS = [
   { id: "nxtwave", name: "NxtWave", url: "https://learning.ccbp.in/", aliases: ["nxtwave", "nxt wave", "ccbp", "learning portal"] },
   { id: "youtube", name: "YouTube", url: "https://www.youtube.com", aliases: ["youtube", "yt"] },
   { id: "spotify", name: "Spotify", url: "https://open.spotify.com", aliases: ["spotify", "spotify web"] },
-  { id: "whatsapp", name: "WhatsApp", url: "https://web.whatsapp.com", aliases: ["whatsapp", "whats app"] },
+  { id: "whatsapp", name: "WhatsApp", url: "https://web.whatsapp.com", aliases: ["whatsapp", "whats app", "wa"] },
   { id: "gmail", name: "Gmail", url: "https://mail.google.com", aliases: ["gmail", "mail", "email"] },
-  { id: "github", name: "GitHub", url: "https://github.com", aliases: ["github", "git hub"] },
+  { id: "github", name: "GitHub", url: "https://github.com", aliases: ["github", "git hub", "gh"] },
   { id: "linkedin", name: "LinkedIn", url: "https://www.linkedin.com", aliases: ["linkedin", "linked in"] },
-  { id: "instagram", name: "Instagram", url: "https://www.instagram.com", aliases: ["instagram", "insta"] },
+  { id: "instagram", name: "Instagram", url: "https://www.instagram.com", aliases: ["instagram", "insta", "ig"] },
   { id: "google", name: "Google Search", url: "https://www.google.com", aliases: ["google", "chrome", "google chrome", "edge", "brave", "browser"] },
   { id: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com", aliases: ["chatgpt", "chat gpt"] },
   { id: "drive", name: "Google Drive", url: "https://drive.google.com", aliases: ["google drive", "drive"] },
@@ -18,14 +18,23 @@ const WEB_QUICK_APPS = [
   { id: "calculator", name: "Calculator", url: "https://www.google.com/search?q=calculator", aliases: ["calculator", "calc"] },
   { id: "weather", name: "Weather", url: "https://www.google.com/search?q=weather", aliases: ["weather"] },
   { id: "speedtest", name: "Speedtest", url: "https://www.speedtest.net", aliases: ["speedtest", "speed test"] },
-  { id: "leetcode", name: "LeetCode", url: "https://leetcode.com", aliases: ["leetcode", "leet code"] },
-  { id: "vscode", name: "VS Code Web", url: "https://vscode.dev", aliases: ["vscode", "vs code", "code editor"] },
+  { id: "leetcode", name: "LeetCode", url: "https://leetcode.com", aliases: ["leetcode", "leet code", "lc"] },
+  { id: "vscode", name: "VS Code Web", url: "https://vscode.dev", aliases: ["vscode", "vs code", "code", "code editor"] },
   { id: "todo", name: "Google Tasks", url: "https://tasks.google.com", aliases: ["todo", "to do", "tasks"] },
   { id: "notes", name: "Google Keep", url: "https://keep.google.com", aliases: ["notepad", "notes", "keep", "google keep"] },
 ];
 
 const BATCH_QUICK_APPS_RE =
-  /^(?:vani[,:]?\s*)?(?:(?:can|could|will|would)\s+you\s+)?(?:please\s+)?(?:open|launch|start)\s+(?:(?:all\s+(?:the\s+)?(?:quick\s+)?apps(?:\s+(?:and\s+websites?|in\s+(?:the\s+)?quick\s+apps))?)|(?:everything\s+in\s+(?:the\s+)?quick\s+apps)|(?:apps?\s+(?:t|tea)))(?:\s+(?:for me|please))?[.!?]*$/i;
+  /(?:^|\b)(?:open|launch|start|run)\s+(?:(?:all\s+(?:of\s+)?(?:the\s+|my\s+)?(?:quick\s+)?apps?(?:\s+(?:and\s+websites?|in\s+(?:the\s+)?quick\s+apps))?)|(?:everything(?:\s+in\s+(?:the\s+)?quick\s+apps)?)|(?:apps?\s+(?:t|tea)))(?:\s+(?:for\s+me|please|right\s+now|now))?[.!?]*$/i;
+
+function stripAppFillers(raw = "") {
+  return String(raw || "")
+    .toLowerCase()
+    .replace(/[.!?,;:]+$/g, "")
+    .replace(/\b(?:please|tuin|vani|hey|hi|the|my|a|an|app|application|website|site|tab|page|for\s+me|right\s+now|now)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 function validateSafeWebUrl(rawUrl) {
   const clean = String(rawUrl || "").trim();
@@ -40,26 +49,48 @@ function validateSafeWebUrl(rawUrl) {
 }
 
 function resolveQuickApp(targetQuery = "", userQuickApps = []) {
-  const clean = String(targetQuery || "").trim().toLowerCase();
+  const rawLower = String(targetQuery || "").trim().toLowerCase();
+  const clean = stripAppFillers(rawLower);
   if (!clean) return null;
 
   const userList = Array.isArray(userQuickApps) ? userQuickApps : [];
-  for (const app of userList) {
-    const name = String(app?.name || "").trim();
-    const id = String(app?.id || "").trim().toLowerCase();
-    const url = validateSafeWebUrl(app?.url);
-    if (!url || !name) continue;
-    const lowName = name.toLowerCase();
-    if (clean === lowName || clean === id || clean.includes(lowName) || lowName.includes(clean)) {
-      return { id: id || lowName, name, url, source: "user" };
+  const normalizedUser = userList
+    .map((app) => ({
+      id: String(app?.id || "").trim().toLowerCase(),
+      name: String(app?.name || "").trim(),
+      lowName: String(app?.name || "").trim().toLowerCase(),
+      url: validateSafeWebUrl(app?.url),
+    }))
+    .filter((a) => a.name && a.url);
+
+  // 1. Exact match (user Quick Apps first, then built-in registry)
+  for (const app of normalizedUser) {
+    if (clean === app.lowName || (app.id && clean === app.id)) {
+      return { id: app.id || app.lowName, name: app.name, url: app.url, source: "user" };
     }
   }
-
   for (const item of WEB_QUICK_APPS) {
     if (
       clean === item.id ||
       clean === item.name.toLowerCase() ||
-      item.aliases.some((alias) => clean === alias || clean.includes(alias))
+      item.aliases.some((alias) => clean === alias)
+    ) {
+      return { id: item.id, name: item.name, url: item.url, source: "built-in" };
+    }
+  }
+
+  // 2. Substring / alias phrase match
+  for (const app of normalizedUser) {
+    if (clean.includes(app.lowName) || (clean.length >= 2 && app.lowName.includes(clean))) {
+      return { id: app.id || app.lowName, name: app.name, url: app.url, source: "user" };
+    }
+  }
+  for (const item of WEB_QUICK_APPS) {
+    const lowName = item.name.toLowerCase();
+    if (
+      clean.includes(lowName) ||
+      (clean.length >= 3 && lowName.includes(clean)) ||
+      item.aliases.some((alias) => alias.length >= 3 && clean.includes(alias))
     ) {
       return { id: item.id, name: item.name, url: item.url, source: "built-in" };
     }
@@ -131,7 +162,12 @@ function parseQuickAppCommand(rawPrompt, userQuickApps = []) {
     };
   }
 
-  const ytSearch = txt.match(/^(?:vani[,:]?\s*)?(?:please\s+)?(?:open|launch)\s+youtube\s+(?:and\s+)?search(?:\s+for)?\s+(.+)$/i);
+  // Skip informational/coding questions (e.g. "how do I open a file in python?")
+  if (/^\s*(?:how|why|what|when|where|which|explain|write|create)\b/i.test(txt)) {
+    return null;
+  }
+
+  const ytSearch = txt.match(/(?:^|\b)(?:open|launch|start|run)\s+(?:the\s+|my\s+)?youtube\s+(?:and\s+)?search(?:\s+for)?\s+(.+)$/i);
   if (ytSearch && ytSearch[1].trim()) {
     const q = ytSearch[1].trim();
     return {
@@ -146,7 +182,7 @@ function parseQuickAppCommand(rawPrompt, userQuickApps = []) {
     };
   }
 
-  const playMatch = txt.match(/^(?:vani[,:]?\s*)?(?:please\s+)?play\s+(.+?)(?:\s+on\s+(?:youtube|spotify))?[.!?]*$/i);
+  const playMatch = txt.match(/^(?:(?:vani|tuin)[,:]?\s*)?(?:please\s+)?play\s+(.+?)(?:\s+on\s+(?:youtube|spotify))?[.!?]*$/i);
   if (playMatch && playMatch[1].trim()) {
     const song = playMatch[1].trim();
     const onSpotify = /\bon\s+spotify\b/i.test(txt);
@@ -166,7 +202,7 @@ function parseQuickAppCommand(rawPrompt, userQuickApps = []) {
     };
   }
 
-  const launchMatch = txt.match(/^(?:vani[,:]?\s*)?(?:please\s+)?(?:open|launch|start)\s+(.+?)(?:\s+(?:app|website|for me|please))?[.!?]*$/i);
+  const launchMatch = txt.match(/(?:^|[,;\s])\b(?:open|start|launch|run)\b\s+(.+?)[.!?]*$/i);
   if (!launchMatch) return null;
   const target = launchMatch[1].trim();
   const resolved = resolveQuickApp(target, userQuickApps);
@@ -364,6 +400,7 @@ function startStudyTimer(minutes, topic = "Focus Session") {
 
 module.exports = {
   WEB_QUICK_APPS,
+  stripAppFillers,
   validateSafeWebUrl,
   resolveQuickApp,
   parseSearchCommand,

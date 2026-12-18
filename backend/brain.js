@@ -183,44 +183,56 @@ const TOOL_DECLARATIONS = [
 ];
 
 const QUICK_APP_RULES = [
-  { app: "nxtwave", label: "NxtWave", re: /\b(nxtwave|nxt\s*wave|learning\s*portal|ccbp)\b/i },
-  { app: "youtube", label: "YouTube", re: /\b(youtube|yt)\b/i },
-  { app: "linkedin", label: "LinkedIn", re: /\blinkedin\b/i },
-  { app: "instagram", label: "Instagram", re: /\b(instagram|insta)\b/i },
-  { app: "github", label: "GitHub", re: /\bgithub\b/i },
-  { app: "gmail", label: "Gmail", re: /\bgmail\b/i },
-  { app: "speedtest", label: "Speedtest", re: /\b(speed\s*test|speedtest)\b/i },
-  { app: "antigravity", label: "Antigravity IDE", re: /\b(antigravity|anti\s*gravity)\b/i },
-  { app: "lenovovantage", label: "Lenovo Vantage", re: /\b(lenovo\s*vantage|vantage)\b/i },
-  { app: "nahimic", label: "Nahimic", re: /\bnahimic\b/i },
-  { app: "hillclimbracing", label: "Hill Climb Racing", re: /\b(hill\s*climb\s*racing|hill\s*climb)\b/i },
-  { app: "snippingtool", label: "Snipping Tool", re: /\b(snipping\s*tool|screenshot)\b/i },
-  { app: "store", label: "Microsoft Store", re: /\b(microsoft\s*store|ms\s*store|\bstore\b)\b/i },
-  { app: "todo", label: "Microsoft To Do", re: /\b(to\s*do|todo)\b/i },
-  { app: "settings", label: "Windows Settings", re: /\b(windows\s*settings|\bsettings\b)\b/i },
-  { app: "camera", label: "Camera", re: /\bcamera\b/i },
-  { app: "paint", label: "Paint", re: /\b(ms\s*paint|mspaint|paint)\b/i },
-  { app: "photos", label: "Photos", re: /\bphotos\b/i },
-  { app: "weather", label: "Weather", re: /\bweather\b/i },
-  { app: "brave", label: "Brave", re: /\bbrave\b/i },
-  { app: "edge", label: "Microsoft Edge", re: /\b(microsoft\s*edge|edge)\b/i },
-  { app: "terminal", label: "Windows Terminal", re: /\b(windows\s*terminal|terminal)\b/i },
-  { app: "powershell", label: "PowerShell", re: /\b(powershell|pwsh)\b/i },
-  { app: "spotify", label: "Spotify", re: /\bspotify(?:\s+web)?\b/i },
-  { app: "whatsapp", label: "WhatsApp", re: /\bwhatsapp\b/i },
-  { app: "vscode", label: "VS Code", re: /\b(?:vs\s*code|vscode)\b/i },
-  { app: "chrome", label: "Google Chrome", re: /\b(?:chrome|google)\b/i },
-  { app: "notepad", label: "Notepad", re: /\bnotepad\b/i },
-  { app: "calculator", label: "Calculator", re: /\b(?:calculator|calc)\b/i },
-  { app: "explorer", label: "File Explorer", re: /\b(?:file\s*explorer|explorer)\b/i },
+  { app: "nxtwave", label: "NxtWave", aliases: ["nxtwave", "nxt wave", "learning portal", "ccbp"], re: /\b(nxtwave|nxt\s*wave|learning\s*portal|ccbp)\b/i },
+  { app: "youtube", label: "YouTube", aliases: ["youtube", "yt"], re: /\b(youtube|yt)\b/i },
+  { app: "linkedin", label: "LinkedIn", aliases: ["linkedin", "linked in"], re: /\b(?:linkedin|linked\s*in)\b/i },
+  { app: "instagram", label: "Instagram", aliases: ["instagram", "insta"], re: /\b(instagram|insta)\b/i },
+  { app: "github", label: "GitHub", aliases: ["github", "git hub", "gh"], re: /\b(?:github|git\s*hub|gh)\b/i },
+  { app: "gmail", label: "Gmail", aliases: ["gmail", "mail", "email"], re: /\b(?:gmail|google\s*mail|email|mail)\b/i },
+  { app: "speedtest", label: "Speedtest", aliases: ["speedtest", "speed test"], re: /\b(speed\s*test|speedtest)\b/i },
+  { app: "antigravity", label: "Antigravity IDE", aliases: ["antigravity", "antigravity ide", "anti gravity"], re: /\b(antigravity|anti\s*gravity)\b/i },
+  { app: "lenovovantage", label: "Lenovo Vantage", aliases: ["lenovo vantage", "vantage"], re: /\b(lenovo\s*vantage|vantage)\b/i },
+  { app: "nahimic", label: "Nahimic", aliases: ["nahimic"], re: /\bnahimic\b/i },
+  { app: "hillclimbracing", label: "Hill Climb Racing", aliases: ["hill climb racing", "hill climb"], re: /\b(hill\s*climb\s*racing|hill\s*climb)\b/i },
+  { app: "snippingtool", label: "Snipping Tool", aliases: ["snipping tool", "screenshot"], re: /\b(snipping\s*tool|screenshot)\b/i },
+  { app: "store", label: "Microsoft Store", aliases: ["microsoft store", "ms store", "store"], re: /\b(microsoft\s*store|ms\s*store|\bstore\b)\b/i },
+  { app: "todo", label: "Microsoft To Do", aliases: ["to do", "todo", "microsoft to do"], re: /\b(to\s*do|todo)\b/i },
+  { app: "settings", label: "Windows Settings", aliases: ["windows settings", "settings"], re: /\b(windows\s*settings|\bsettings\b)\b/i },
+  { app: "camera", label: "Camera", aliases: ["camera", "webcam"], re: /\b(?:camera|webcam)\b/i },
+  { app: "paint", label: "Paint", aliases: ["ms paint", "mspaint", "paint"], re: /\b(ms\s*paint|mspaint|paint)\b/i },
+  { app: "photos", label: "Photos", aliases: ["photos"], re: /\bphotos\b/i },
+  { app: "weather", label: "Weather", aliases: ["weather"], re: /\bweather\b/i },
+  { app: "brave", label: "Brave", aliases: ["brave", "brave browser"], re: /\bbrave\b/i },
+  { app: "edge", label: "Microsoft Edge", aliases: ["microsoft edge", "edge", "msedge"], re: /\b(microsoft\s*edge|msedge|edge)\b/i },
+  { app: "terminal", label: "Windows Terminal", aliases: ["windows terminal", "terminal", "wt"], re: /\b(windows\s*terminal|terminal|wt)\b/i },
+  { app: "powershell", label: "PowerShell", aliases: ["powershell", "pwsh"], re: /\b(powershell|pwsh)\b/i },
+  { app: "spotify", label: "Spotify", aliases: ["spotify", "spotify web"], re: /\bspotify(?:\s+web)?\b/i },
+  { app: "whatsapp", label: "WhatsApp", aliases: ["whatsapp", "whats app"], re: /\b(?:whatsapp|whats\s*app)\b/i },
+  { app: "vscode", label: "VS Code", aliases: ["vscode", "vs code", "code", "visual studio code"], re: /\b(?:vs\s*code|vscode|visual\s*studio\s*code|code)\b/i },
+  { app: "chrome", label: "Google Chrome", aliases: ["chrome", "google chrome", "google"], re: /\b(?:chrome|google\s*chrome|google)\b/i },
+  { app: "notepad", label: "Notepad", aliases: ["notepad", "notes"], re: /\b(?:notepad|notes)\b/i },
+  { app: "calculator", label: "Calculator", aliases: ["calculator", "calc"], re: /\b(?:calculator|calc)\b/i },
+  { app: "explorer", label: "File Explorer", aliases: ["file explorer", "explorer", "files"], re: /\b(?:file\s*explorer|explorer)\b/i },
 ];
 
 const BATCH_QUICK_APPS_RE =
-  /^(?:vani[,:]?\s*)?(?:(?:can|could|will|would)\s+you\s+)?(?:please\s+)?(?:open|launch|start)\s+(?:(?:all\s+(?:the\s+)?(?:quick\s+)?apps(?:\s+(?:and\s+websites?|in\s+(?:the\s+)?quick\s+apps))?)|(?:everything\s+in\s+(?:the\s+)?quick\s+apps)|(?:apps?\s+(?:t|tea)))(?:\s+(?:for me|please))?[.!?]*$/i;
+  /(?:^|\b)(?:open|launch|start|run)\s+(?:(?:all\s+(?:of\s+)?(?:the\s+|my\s+)?(?:quick\s+)?apps?(?:\s+(?:and\s+websites?|in\s+(?:the\s+)?quick\s+apps))?)|(?:everything(?:\s+in\s+(?:the\s+)?quick\s+apps)?)|(?:apps?\s+(?:t|tea)))(?:\s+(?:for\s+me|please|right\s+now|now))?[.!?]*$/i;
+
+function stripQuickAppFillers(raw = "") {
+  return String(raw || "")
+    .toLowerCase()
+    .replace(/[.!?,;:]+$/g, "")
+    .replace(/\b(?:please|tuin|vani|hey|hi|the|my|a|an|app|application|website|site|tab|page|for\s+me|right\s+now|now)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 function parseExplicitQuickAppTarget(userPrompt) {
   const txt = String(userPrompt || "").trim();
   if (!txt) return null;
+  if (/^\s*(?:how|why|what|when|where|which|explain|write|create)\b/i.test(txt)) {
+    return null;
+  }
   if (BATCH_QUICK_APPS_RE.test(txt)) {
     return {
       app: "__ALL_QUICK_APPS__",
@@ -229,13 +241,29 @@ function parseExplicitQuickAppTarget(userPrompt) {
       exact: true,
     };
   }
-  const launchMatch = txt.match(/^(?:vani[,:]\s*)?(?:please\s+)?(?:open|launch|start)\s+(.+?)(?:\s+(?:app|for me|please))?[.!?]*$/i);
+  const launchMatch = txt.match(/(?:^|[,;\s])\b(?:open|launch|start|run)\b\s+(.+?)[.!?]*$/i);
   if (!launchMatch) return null;
-  const target = launchMatch[1].trim();
+  const rawTarget = launchMatch[1].trim();
+  const cleanTarget = stripQuickAppFillers(rawTarget);
+  if (!cleanTarget) return null;
+
+  // 1. Exact alias/label match first
   for (const rule of QUICK_APP_RULES) {
-    if (rule.re.test(target)) {
-      const appArg = rule.app === "spotify" && /\bweb\b/i.test(target) ? "spotify web" : rule.app;
-      return { app: appArg, label: rule.label, exact: target.toLowerCase() === rule.label.toLowerCase() || target.toLowerCase() === rule.app };
+    if (
+      cleanTarget === rule.app ||
+      cleanTarget === rule.label.toLowerCase() ||
+      (Array.isArray(rule.aliases) && rule.aliases.some((a) => cleanTarget === a))
+    ) {
+      const appArg = rule.app === "spotify" && /\bweb\b/i.test(rawTarget) ? "spotify web" : rule.app;
+      return { app: appArg, label: rule.label, exact: true };
+    }
+  }
+
+  // 2. Regex / substring fallback
+  for (const rule of QUICK_APP_RULES) {
+    if (rule.re.test(cleanTarget)) {
+      const appArg = rule.app === "spotify" && /\bweb\b/i.test(rawTarget) ? "spotify web" : rule.app;
+      return { app: appArg, label: rule.label, exact: false };
     }
   }
   return null;
@@ -326,7 +354,7 @@ function isExplicitToolRequest(name, userPrompt, args = {}) {
     if (name === "open_app" && parseExplicitQuickAppTarget(prompt)?.allQuickApps) {
       return true;
     }
-    const launchMatch = prompt.match(/^(?:vani[,:]\s*)?(?:please\s+)?(?:open|launch|start)\s+(.+)$/i);
+    const launchMatch = prompt.match(/(?:^|[,;\s])\b(?:open|launch|start|run)\b\s+(.+)$/i);
     if (!launchMatch) return false;
     const target = launchMatch[1].toLowerCase();
     const requestedApp = name === "open_whatsapp"
@@ -683,7 +711,7 @@ class VaniBrain {
     const directQuickApp = !hasAttachment && !String(userText || "").includes("\n")
       ? parseExplicitQuickAppTarget(userText)
       : null;
-    if (directQuickApp && directQuickApp.exact) {
+    if (directQuickApp) {
       memory.logConversation("user", userText, "laptop", activeSessionId).catch(() => {});
       let replyText = "";
       if (directQuickApp.allQuickApps) {

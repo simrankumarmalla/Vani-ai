@@ -37,6 +37,43 @@
   }
   window.VaniSanitize = { escapeHTML };
 
+  let syncInFlightCount = 0;
+  let lastSyncOk = true;
+  let lastCloudConnected = true;
+
+  function isTrackedPersistenceRoute(url = "") {
+    const clean = String(url || "").split("?")[0];
+    return /^\/api\/(chat|voice-chat|mood|voice-toggle|memories|history)\b/.test(clean);
+  }
+
+  function renderSyncPill(overrideState = null) {
+    const pill = document.getElementById("pillCloud");
+    if (!pill) return;
+    let state = overrideState;
+    if (!state) {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) state = "offline";
+      else if (syncInFlightCount > 0) state = "syncing";
+      else if (!lastSyncOk) state = "offline";
+      else state = lastCloudConnected ? "synced" : "local";
+    }
+    pill.classList.remove("pill-syncing", "pill-offline");
+    if (state === "syncing") {
+      pill.textContent = "Syncing...";
+      pill.classList.add("pill-syncing");
+      pill.title = "Saving changes...";
+    } else if (state === "offline" || state === "retry") {
+      pill.textContent = "Offline";
+      pill.classList.add("pill-offline");
+      pill.title = "Sync unreachable — click to retry";
+    } else if (state === "local") {
+      pill.textContent = "Local";
+      pill.title = "Saved locally";
+    } else {
+      pill.textContent = "Synced";
+      pill.title = "Cloud persistence synced (200 OK)";
+    }
+  }
+
   async function authFetch(url, options = {}) {
     const headers = Object.assign({}, options.headers || {});
     if (authSessionToken) {
@@ -45,27 +82,47 @@
     }
     const fetchOpts = Object.assign({}, options, { headers });
     if (!IS_LOCAL_HOST) fetchOpts.credentials = "include";
-    const res = await fetch(apiUrl(url), fetchOpts);
-    if ((res.status === 401 || res.status === 403) && !url.startsWith("/api/auth/")) {
-      let bodyPeek = {};
-      if (url.startsWith("/api/memories")) {
-        bodyPeek = await res.clone().json().catch(() => ({}));
-      }
-      if (bodyPeek && bodyPeek.memoryLocked) {
-        memorySessionToken = "";
-        if (typeof lockMemorySection === "function") {
-          lockMemorySection("Memory vault locked. Please re-verify to view memories.", { notifyBackend: false });
+    const trackSync = isTrackedPersistenceRoute(url);
+    if (trackSync) {
+      syncInFlightCount += 1;
+      renderSyncPill("syncing");
+    }
+    try {
+      const res = await fetch(apiUrl(url), fetchOpts);
+      if ((res.status === 401 || res.status === 403) && !url.startsWith("/api/auth/")) {
+        let bodyPeek = {};
+        if (url.startsWith("/api/memories")) {
+          bodyPeek = await res.clone().json().catch(() => ({}));
         }
-        return res;
+        if (bodyPeek && bodyPeek.memoryLocked) {
+          memorySessionToken = "";
+          if (typeof lockMemorySection === "function") {
+            lockMemorySection("Memory vault locked. Please re-verify to view memories.", { notifyBackend: false });
+          }
+          return res;
+        }
+        authSessionToken = "";
+        memorySessionToken = "";
+        isSessionUnlocked = false;
+        if (typeof showLockScreen === "function") {
+          showLockScreen("unlock", "Session expired. Please sign in again.");
+        }
       }
-      authSessionToken = "";
-      memorySessionToken = "";
-      isSessionUnlocked = false;
-      if (typeof showLockScreen === "function") {
-        showLockScreen("unlock", "Session expired. Please sign in again.");
+      if (trackSync) {
+        lastSyncOk = res.ok;
+      }
+      return res;
+    } catch (err) {
+      if (trackSync) {
+        lastSyncOk = false;
+      }
+      throw err;
+    } finally {
+      if (trackSync) {
+        syncInFlightCount = Math.max(0, syncInFlightCount - 1);
+        renderSyncPill();
       }
     }
-    return res;
   }
 
   async function memoryFetch(url, options = {}) {
@@ -594,6 +651,25 @@
     }
   }
 
+  function updateVoicePill() {
+    if (!pillVoice) return;
+    pillVoice.classList.remove("pill-off");
+    if (isMuted) {
+      pillVoice.textContent = "Voice Off";
+      pillVoice.classList.add("pill-off");
+      pillVoice.title = "Voice output muted — click to enable";
+    } else if (isSpeechPaused && (currentAudio || isVoicePlaybackActive)) {
+      pillVoice.textContent = "Paused";
+      pillVoice.title = "Speech paused — click to mute/unmute voice output";
+    } else if (isSpeakingState || (currentAudio && !currentAudio.paused && !currentAudio.ended)) {
+      pillVoice.textContent = "Speaking";
+      pillVoice.title = "Speaking live — click to mute voice output";
+    } else {
+      pillVoice.textContent = "Voice On";
+      pillVoice.title = "Voice ready — click to mute voice output";
+    }
+  }
+
   function setSpeakingActiveState(active) {
     isSpeakingState = Boolean(active);
     window.vaniAvatar?.setSpeaking(isSpeakingState);
@@ -608,6 +684,7 @@
       stageEl.classList.toggle("is-speaking", isSpeakingState);
     }
     syncComposerState();
+    updateVoicePill();
   }
 
   function createUserStopError() {
@@ -1155,6 +1232,7 @@
     if (activeTipKey === "stopSpeaking" && hoverPillName) {
       hoverPillName.textContent = BUTTON_META.stopSpeaking.name;
     }
+    updateVoicePill();
   }
 
   function stopSpeaking() {
@@ -2012,6 +2090,11 @@
       }
     }
   });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && topMenuPopover && !topMenuPopover.classList.contains("hidden")) {
+      closeTopMenu();
+    }
+  });
 
   // -------------------------------------------------------------------------
   // Header Controls & 4-Second Visible Mood Morph Choreography
@@ -2088,7 +2171,7 @@
     } catch {}
   });
 
-  btnVoiceToggle.addEventListener("click", async () => {
+  async function toggleVoiceOutput() {
     ensureAudioUnlocked();
     isMuted = !isMuted;
     if (isMuted) stopSpeaking();
@@ -2102,15 +2185,16 @@
     if (isMuted) {
       btnVoiceToggle.innerHTML = SVG_ICONS.volumeOff;
       btnVoiceToggle.classList.add("accent");
-      pillVoice.textContent = "Text Only";
-      renderCaptions(["Voice", "muted,", "Text", "Only", "mode"], 4);
+      renderCaptions(["Voice", "muted,", "Voice", "Off", "mode"], 4);
     } else {
       btnVoiceToggle.innerHTML = SVG_ICONS.volumeOn;
       btnVoiceToggle.classList.remove("accent");
-      pillVoice.textContent = "Voice On";
       renderCaptions(["Voice", "active,", "ready", "to", "speak", "to", "you!"], 6);
     }
-  });
+    updateVoicePill();
+  }
+  btnVoiceToggle.addEventListener("click", toggleVoiceOutput);
+  pillVoice?.addEventListener("click", toggleVoiceOutput);
 
   // -------------------------------------------------------------------------
   // Calibrated Hands-Free Voice Engine
@@ -4209,33 +4293,122 @@
   });
 
   // -------------------------------------------------------------------------
-  // Background Status & Live Ping Polling (1.5s)
+  // Background Status & True Live RTT Ping Polling (Warmup + 3-sample Avg / 10s)
   // -------------------------------------------------------------------------
-  const AUTO_REFRESH_MS = 1500;
+  const AUTO_REFRESH_MS = 3500;
+  const PING_INTERVAL_MS = 10000;
   let isPollingStatus = false;
+  let pingTimerStarted = false;
+  let pingWarmedUp = false;
+  const pingSamples = [];
+  let browserBatterySupported = false;
+  let lastBatteryText = "AC";
+
+  function applyPingUi(avgMs, online = true) {
+    if (!pillPing) return;
+    pillPing.classList.remove("ping-good", "ping-mid", "ping-bad");
+    if (!online || avgMs === null || !Number.isFinite(avgMs)) {
+      pillPing.textContent = "Offline";
+      pillPing.classList.add("ping-bad");
+      return;
+    }
+    const ms = Math.max(1, Math.round(avgMs));
+    pillPing.textContent = `${ms} ms`;
+    if (ms < 150) pillPing.classList.add("ping-good");
+    else if (ms < 400) pillPing.classList.add("ping-mid");
+    else pillPing.classList.add("ping-bad");
+  }
+
+  async function warmupPingOnce() {
+    if (pingWarmedUp) return;
+    pingWarmedUp = true;
+    try {
+      await fetch(apiUrl("/api/ping"), { cache: "no-store" });
+    } catch {}
+  }
+
+  async function measureLivePing() {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      applyPingUi(null, false);
+      renderSyncPill("offline");
+      return null;
+    }
+    await warmupPingOnce();
+    const t0 = performance.now();
+    try {
+      const res = await fetch(apiUrl("/api/ping"), { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rtt = Math.max(1, Math.round(performance.now() - t0));
+      pingSamples.push(rtt);
+      if (pingSamples.length > 3) pingSamples.shift();
+      const avg = Math.round(pingSamples.reduce((a, b) => a + b, 0) / pingSamples.length);
+      applyPingUi(avg, true);
+      lastSyncOk = true;
+      if (syncInFlightCount === 0) renderSyncPill();
+      return avg;
+    } catch {
+      applyPingUi(null, false);
+      lastSyncOk = false;
+      renderSyncPill("offline");
+      return null;
+    }
+  }
+
+  function applyBrowserBattery(bat) {
+    if (!pillBattery || !bat || typeof bat.level !== "number") return;
+    const pct = Math.max(0, Math.min(100, Math.round(bat.level * 100)));
+    lastBatteryText = bat.charging ? (pct >= 99 ? "AC" : `⚡ ${pct}%`) : `${pct}%`;
+    pillBattery.textContent = lastBatteryText;
+    pillBattery.title = bat.charging ? `Charging (${pct}%)` : `On Battery (${pct}%)`;
+  }
+
+  if (navigator.getBattery) {
+    navigator.getBattery().then((b) => {
+      browserBatterySupported = true;
+      const upd = () => applyBrowserBattery(b);
+      upd();
+      b.addEventListener("levelchange", upd);
+      b.addEventListener("chargingchange", upd);
+    }).catch(() => {
+      browserBatterySupported = false;
+    });
+  }
+
+  pillCloud?.addEventListener("click", () => {
+    pollStatus({ force: true });
+    measureLivePing();
+  });
+  window.addEventListener("online", () => {
+    measureLivePing();
+    pollStatus({ force: true });
+  });
+  window.addEventListener("offline", () => {
+    applyPingUi(null, false);
+    lastSyncOk = false;
+    renderSyncPill("offline");
+  });
 
   async function pollStatus({ force = false } = {}) {
     if (!isSessionUnlocked) return;
     if (!force && isPollingStatus) return;
     isPollingStatus = true;
     try {
-      const t0 = performance.now();
       const res = await authFetch("/api/status");
-      const rtt = Math.round(performance.now() - t0);
       const data = await res.json();
 
-      const ping = data.pingMs !== null && data.pingMs !== undefined ? data.pingMs : rtt;
-      pillPing.textContent = ping === null ? "Offline" : `${ping} ms`;
-      pillPing.classList.remove("ping-good", "ping-mid", "ping-bad");
-      if (ping === null || ping >= 280) pillPing.classList.add("ping-bad");
-      else if (ping >= 120) pillPing.classList.add("ping-mid");
-      else pillPing.classList.add("ping-good");
+      lastCloudConnected = Boolean(data.cloudConnected);
+      lastSyncOk = res.ok;
+      if (syncInFlightCount === 0) renderSyncPill();
+      if (!browserBatterySupported && pillBattery) {
+        const cleanBat = String(data.battery?.text || "AC").replace(/^🔌\s*/, "").replace(/^🔋\s*/, "").trim() || "AC";
+        pillBattery.textContent = cleanBat;
+      }
 
-      pillCloud.textContent = data.cloudConnected ? "Synced" : "Local";
-      pillBattery.textContent = data.battery?.text || "AC";
-
+      const shownPing = pingSamples.length
+        ? Math.round(pingSamples.reduce((a, b) => a + b, 0) / pingSamples.length)
+        : (data.pingMs ?? "--");
       sysStatsCard.textContent =
-        `Battery: ${data.battery?.detail || "AC Power"}   |   Ping: ${ping} ms\n` +
+        `Battery: ${data.battery?.detail || lastBatteryText}   |   Ping: ${shownPing} ms\n` +
         `Cloud Sync: ${data.cloudConnected ? "Connected" : "Local"}   |   Voice Engine: ${data.voiceEngine}\n` +
         `AI Engine: ${data.model}`;
 
@@ -4252,9 +4425,8 @@
         }
       }
     } catch {
-      pillPing.textContent = "Offline";
-      pillPing.classList.remove("ping-good", "ping-mid");
-      pillPing.classList.add("ping-bad");
+      lastSyncOk = false;
+      renderSyncPill("offline");
     } finally {
       isPollingStatus = false;
     }
@@ -4262,6 +4434,7 @@
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && isSessionUnlocked) {
+      measureLivePing();
       pollStatus();
     }
   });
@@ -4269,6 +4442,17 @@
   // Initial Load (Lock Gate First -> Unlocked Session Second)
   async function startUnlockedSession() {
     if (!isSessionUnlocked) return;
+    updateVoicePill();
+    if (!pingTimerStarted) {
+      pingTimerStarted = true;
+      await warmupPingOnce();
+      measureLivePing();
+      setInterval(() => {
+        if (!document.hidden && isSessionUnlocked) {
+          measureLivePing();
+        }
+      }, PING_INTERVAL_MS);
+    }
     if (!hasInitialGreeting) {
       hasInitialGreeting = true;
       for (const m of ["study", "partner"]) {

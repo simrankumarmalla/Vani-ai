@@ -470,6 +470,16 @@ async function handleRequest(req, res) {
       return sendJson(res, 403, { error: "Forbidden: cross-site Origin blocked" });
     }
 
+    // Lightweight zero-DB ping endpoint for accurate client RTT measurement
+    if (pathname === "/api/ping" && req.method === "GET") {
+      return sendJson(
+        res,
+        200,
+        { ok: true, ts: Date.now() },
+        { "Cache-Control": "no-store" }
+      );
+    }
+
     if (pathname.startsWith("/api/auth/")) {
       const authRate = checkRateLimit("auth", 30);
       if (!authRate.ok) {

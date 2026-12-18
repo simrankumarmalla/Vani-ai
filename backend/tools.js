@@ -355,7 +355,12 @@ async function clearHungSpotify() {
 }
 
 async function openAppDetailed(appName) {
-  const clean = String(appName || "").toLowerCase().trim();
+  const clean = String(appName || "")
+    .toLowerCase()
+    .replace(/[.!?,;:]+$/g, "")
+    .replace(/\b(?:please|tuin|vani|the|my|app|application|website|site|for\s+me)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (
     [
       "all",
@@ -364,7 +369,11 @@ async function openAppDetailed(appName) {
       "all_quick_apps",
       "__all_quick_apps__",
       "open all apps",
+      "start all apps",
       "open all quick apps",
+      "start all quick apps",
+      "launch everything",
+      "run all apps",
       "everything in quick apps",
       "apps t",
       "apps tea",
@@ -463,7 +472,7 @@ async function openAppDetailed(appName) {
       result = ok
         ? "Opening Instagram (https://www.instagram.com) in Google Chrome, meri jaan!"
         : `Failed to open Instagram: ${error}`;
-    } else if (["github", "git hub", "github profile", "github in chrome"].includes(clean)) {
+    } else if (["github", "git hub", "gh", "github profile", "github in chrome"].includes(clean)) {
       normalizedApp = "github";
       launchUrl = "https://github.com/simrankumarmalla";
       const launch = await openUrlInChromeOrBrowser(launchUrl);

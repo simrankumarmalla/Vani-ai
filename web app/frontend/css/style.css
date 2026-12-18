@@ -473,6 +473,9 @@ html, body {
 .ping-good { color: #065F46; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(236, 253, 245, 0.88), rgba(209, 250, 229, 0.62)); }
 .ping-mid { color: #92400E; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(255, 251, 235, 0.88), rgba(254, 243, 199, 0.62)); }
 .ping-bad { color: #991B1B; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(254, 242, 242, 0.88), rgba(254, 226, 226, 0.62)); }
+.pill-off { color: #64748B; background: linear-gradient(145deg, rgba(241, 245, 249, 0.84), rgba(226, 232, 240, 0.58)); }
+.pill-syncing { color: #1D4ED8; background: linear-gradient(145deg, rgba(239, 246, 255, 0.88), rgba(219, 234, 254, 0.62)); }
+.pill-offline { color: #991B1B; background: linear-gradient(145deg, rgba(254, 242, 242, 0.88), rgba(254, 226, 226, 0.62)); }
 
 html[data-mood="partner"] .ping-good { color: #065F46; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(236, 253, 245, 0.86), rgba(209, 250, 229, 0.60)); }
 html[data-mood="partner"] .ping-mid { color: #92400E; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(255, 251, 235, 0.86), rgba(254, 243, 199, 0.60)); }
@@ -782,6 +785,39 @@ html[data-mood="partner"] .study-ambient-field { display: none; }
   }
 }
 
+.avatar-portrait-shell {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  --face-eye-y: 39.6%;
+  --face-mouth-y: 59.4%;
+}
+
+.avatar-portrait-img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: auto;
+  height: 89%;
+  max-width: 86%;
+  aspect-ratio: 2048 / 2201;
+  transform: translate(-50%, -50%);
+  object-fit: cover;
+  object-position: center 20%;
+  border-radius: 26px;
+  pointer-events: none;
+  z-index: 1;
+  transition: opacity 280ms ease;
+}
+
+.avatar-portrait-shell.is-webgl-ready .avatar-portrait-img {
+  opacity: 0;
+}
+
 .avatar-canvas {
   position: relative;
   z-index: 3;
@@ -792,7 +828,7 @@ html[data-mood="partner"] .study-ambient-field { display: none; }
 }
 
 .avatar-canvas.is-idle {
-  animation: avatarIdleBreath 4s ease-in-out infinite;
+  animation: avatarIdleBreath 4.2s ease-in-out infinite;
 }
 
 .avatar-canvas.is-speaking {
@@ -801,8 +837,8 @@ html[data-mood="partner"] .study-ambient-field { display: none; }
 }
 
 @keyframes avatarIdleBreath {
-  0%, 100% { transform: scale(1) translateY(0px); }
-  50% { transform: scale(1.01) translateY(-1.5px); }
+  0%, 100% { transform: scale(1.000) translateY(0px); }
+  50% { transform: scale(1.012) translateY(-1.5px); }
 }
 
 /* Live Transcript with Unclipped Vertical Right-Side Voice Controls Dock */
@@ -2414,4 +2450,30 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
 .chat-action-chip:hover {
   transform: translateY(-1px);
   background: var(--lg-btn-hover-fill);
+}
+
+.cfg-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.cfg-avatar-preview {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  object-fit: cover;
+  object-position: center 20%;
+  border: 1px solid var(--glass-rim);
+  box-shadow: 0 4px 12px -4px var(--glass-shadow);
+  flex-shrink: 0;
+}
+
+.cfg-avatar-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }

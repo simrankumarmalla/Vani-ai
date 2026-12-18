@@ -190,8 +190,13 @@ function createApp() {
   });
 
   // -------------------------------------------------------------------------
-  // Public Health & Google OAuth 2.0 Endpoints
+  // Public Health, Lightweight Ping & Google OAuth 2.0 Endpoints
   // -------------------------------------------------------------------------
+  app.get("/api/ping", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({ ok: true, ts: Date.now() });
+  });
+
   app.get("/api/health", (req, res) => {
     res.json({
       ok: true,

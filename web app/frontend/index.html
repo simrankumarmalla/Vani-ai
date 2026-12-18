@@ -86,7 +86,10 @@
           <div class="ambient-zone ambient-zone-left" id="ambientZoneLeft"></div>
           <div class="ambient-zone ambient-zone-right" id="ambientZoneRight"></div>
         </div>
-        <canvas id="avatarCanvas" class="avatar-canvas"></canvas>
+        <div class="avatar-portrait-shell" id="avatarPortraitShell" style="--face-eye-y: 39.6%; --face-mouth-y: 59.4%;">
+          <img src="./assets/vani-avatar.png" alt="Vani portrait" id="avatarPortraitImg" class="avatar-portrait-img" />
+          <canvas id="avatarCanvas" class="avatar-canvas"></canvas>
+        </div>
       </div>
 
       <div class="caption-card" id="live-transcript">
@@ -369,6 +372,18 @@
               <button type="button" class="cfg-chip" data-tone="Direct, concise, executive, and professional">Direct &amp; Professional</button>
               <button type="button" class="cfg-chip" data-tone="Playful, witty, cheerful, and encouraging">Playful</button>
             </div>
+
+            <div class="cfg-avatar-row">
+              <img src="./assets/vani-avatar.png" alt="Current Avatar Preview" id="cfgAvatarPreview" class="cfg-avatar-preview" />
+              <div class="cfg-avatar-controls">
+                <span class="cfg-field-label" style="margin:0;">Portrait Avatar (Optional Custom Photo)</span>
+                <div class="cfg-footer-actions">
+                  <input type="file" id="cfgAvatarFileInput" accept="image/png,image/jpeg,image/webp" hidden />
+                  <button type="button" class="auth-btn-secondary proactive-btn" id="btnCfgAvatarUpload">Upload Photo</button>
+                  <button type="button" class="auth-btn-secondary proactive-btn" id="btnCfgAvatarReset">Use Default</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -584,9 +599,9 @@
     <span class="hover-pill-name" id="hoverPillName">Button</span>
   </div>
 
-  <script src="/js/lipsync.js?v=20261218"></script>
-  <script src="/js/avatar.js?v=20261218"></script>
-  <script type="module" src="/js/particles.js?v=20261218"></script>
-  <script src="/js/app.js?v=20261218c"></script>
+  <script src="/js/lipsync.js?v=20261218c"></script>
+  <script src="/js/avatar.js?v=20261218c"></script>
+  <script type="module" src="/js/particles.js?v=20261218c"></script>
+  <script src="/js/app.js?v=20261218d"></script>
 </body>
 </html>

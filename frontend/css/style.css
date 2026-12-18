@@ -495,6 +495,9 @@ html, body {
 .ping-good { color: #065F46; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(236, 253, 245, 0.88), rgba(209, 250, 229, 0.62)); }
 .ping-mid { color: #92400E; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(255, 251, 235, 0.88), rgba(254, 243, 199, 0.62)); }
 .ping-bad { color: #991B1B; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(254, 242, 242, 0.88), rgba(254, 226, 226, 0.62)); }
+.pill-off { color: #64748B; background: linear-gradient(145deg, rgba(241, 245, 249, 0.84), rgba(226, 232, 240, 0.58)); }
+.pill-syncing { color: #1D4ED8; background: linear-gradient(145deg, rgba(239, 246, 255, 0.88), rgba(219, 234, 254, 0.62)); }
+.pill-offline { color: #991B1B; background: linear-gradient(145deg, rgba(254, 242, 242, 0.88), rgba(254, 226, 226, 0.62)); }
 
 html[data-mood="partner"] .ping-good { color: #065F46; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(236, 253, 245, 0.86), rgba(209, 250, 229, 0.60)); }
 html[data-mood="partner"] .ping-mid { color: #92400E; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(255, 251, 235, 0.86), rgba(254, 243, 199, 0.60)); }

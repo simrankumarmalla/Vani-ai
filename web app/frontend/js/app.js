@@ -31,19 +31,72 @@
     play: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
   };
 
+  let syncInFlightCount = 0;
+  let lastSyncOk = true;
+  let lastSyncCheckTimer = null;
+
+  function isTrackedPersistenceRoute(url = "") {
+    const clean = String(url || "").split("?")[0];
+    return /^\/api\/(user\/config|memories|goals|suggestions|chat|voice-chat|mood|voice-toggle|history)\b/.test(clean);
+  }
+
+  function renderSyncPill(overrideState = null) {
+    const pill = document.getElementById("pillCloud");
+    if (!pill) return;
+    let state = overrideState;
+    if (!state) {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) state = "offline";
+      else if (syncInFlightCount > 0) state = "syncing";
+      else state = lastSyncOk ? "synced" : "offline";
+    }
+    pill.classList.remove("pill-syncing", "pill-offline");
+    if (state === "syncing") {
+      pill.textContent = "Syncing...";
+      pill.classList.add("pill-syncing");
+      pill.title = "Saving changes to cloud...";
+    } else if (state === "offline" || state === "retry") {
+      pill.textContent = "Offline";
+      pill.classList.add("pill-offline");
+      pill.title = "Sync unreachable — click to retry";
+    } else {
+      pill.textContent = "Synced";
+      pill.title = "Cloud persistence synced (200 OK)";
+    }
+  }
+
   async function authFetch(url, options = {}) {
     const headers = Object.assign({}, options.headers || {});
     if (sessionBearerToken) {
       headers.Authorization = `Bearer ${sessionBearerToken}`;
     }
-    const res = await fetch(apiUrl(url), Object.assign({}, options, {
-      headers,
-      credentials: "include",
-    }));
-    if (res.status === 401 && !String(url).startsWith("/api/auth/")) {
-      showGoogleLogin("Session expired. Please sign in again.");
+    const trackSync = isTrackedPersistenceRoute(url);
+    if (trackSync) {
+      syncInFlightCount += 1;
+      renderSyncPill("syncing");
     }
-    return res;
+    try {
+      const res = await fetch(apiUrl(url), Object.assign({}, options, {
+        headers,
+        credentials: "include",
+      }));
+      if (res.status === 401 && !String(url).startsWith("/api/auth/")) {
+        showGoogleLogin("Session expired. Please sign in again.");
+      }
+      if (trackSync) {
+        lastSyncOk = res.ok;
+      }
+      return res;
+    } catch (err) {
+      if (trackSync) {
+        lastSyncOk = false;
+      }
+      throw err;
+    } finally {
+      if (trackSync) {
+        syncInFlightCount = Math.max(0, syncInFlightCount - 1);
+        renderSyncPill();
+      }
+    }
   }
   const apiFetch = authFetch;
 
@@ -128,6 +181,10 @@
   const cfgSaveFeedback = $("cfgSaveFeedback");
   const btnCfgReset = $("btnCfgReset");
   const btnCfgSave = $("btnCfgSave");
+  const cfgAvatarPreview = $("cfgAvatarPreview");
+  const cfgAvatarFileInput = $("cfgAvatarFileInput");
+  const btnCfgAvatarUpload = $("btnCfgAvatarUpload");
+  const btnCfgAvatarReset = $("btnCfgAvatarReset");
 
   const onboardingModal = $("onboardingModal");
   const onbStepIndicator = $("onbStepIndicator");
@@ -298,6 +355,25 @@
     }
   }
 
+  function updateVoicePill() {
+    if (!pillVoice) return;
+    pillVoice.classList.remove("pill-off");
+    if (isMuted) {
+      pillVoice.textContent = "Voice Off";
+      pillVoice.classList.add("pill-off");
+      pillVoice.title = "Voice output muted — click to enable";
+    } else if (isSpeechPaused && (currentAudio || isVoicePlaybackActive)) {
+      pillVoice.textContent = "Paused";
+      pillVoice.title = "Speech paused — click to mute/unmute voice output";
+    } else if (isSpeakingState || (currentAudio && !currentAudio.paused && !currentAudio.ended)) {
+      pillVoice.textContent = "Speaking";
+      pillVoice.title = "Speaking live — click to mute voice output";
+    } else {
+      pillVoice.textContent = "Voice On";
+      pillVoice.title = "Voice ready — click to mute voice output";
+    }
+  }
+
   function setSpeakingActiveState(active) {
     isSpeakingState = Boolean(active);
     window.vaniAvatar?.setSpeaking(isSpeakingState);
@@ -306,6 +382,7 @@
       if (!isSpeakingState) threeHeartBgEl.style.removeProperty("--heart-audio-pulse");
     }
     syncComposerState();
+    updateVoicePill();
   }
 
   function pushThinking(delta) {
@@ -323,16 +400,69 @@
   let modeChats = {};
   let activeTimerHandles = [];
 
+  function showBlockedPopupHelper(actions = []) {
+    const blocked = (Array.isArray(actions) ? actions : []).filter(
+      (a) => a && a.type === "open_url" && /^https?:\/\//i.test(String(a.url || ""))
+    );
+    if (!blocked.length || !chatScroll) return;
+    const notice = document.createElement("div");
+    notice.className = "chat-row vani";
+    const bubble = document.createElement("div");
+    bubble.className = "chat-bubble";
+    const hdr = document.createElement("div");
+    hdr.className = "bubble-header";
+    hdr.textContent = `${getAgentName()} — Popup Notice`;
+    const body = document.createElement("div");
+    body.className = "bubble-body";
+    body.textContent = "Your browser blocked the new tab. Click directly below to open:";
+    const actRow = document.createElement("div");
+    actRow.className = "chat-action-row";
+    for (const act of blocked) {
+      const a = document.createElement("a");
+      a.className = "chat-action-chip";
+      a.href = act.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = `Open ${act.name || "Link"}`;
+      actRow.appendChild(a);
+    }
+    bubble.appendChild(hdr);
+    bubble.appendChild(body);
+    bubble.appendChild(actRow);
+    notice.appendChild(bubble);
+    chatScroll.appendChild(notice);
+    scrollChatToBottom(true);
+  }
+
   function executeBrowserActions(actions = []) {
-    const list = Array.isArray(actions) ? actions : [];
+    const list = (Array.isArray(actions) ? actions : []).filter(
+      (a) => a && a.type === "open_url" && /^https?:\/\//i.test(String(a.url || "").trim())
+    );
+    const results = [];
+    let blockedNoticeShown = false;
     list.forEach((act, idx) => {
-      if (!act || act.type !== "open_url") return;
       const rawUrl = String(act.url || "").trim();
-      if (!/^https?:\/\//i.test(rawUrl)) return;
-      setTimeout(() => {
-        try { window.open(rawUrl, "_blank", "noopener,noreferrer"); } catch {}
-      }, idx * 220);
+      const attemptOpen = () => {
+        let win = null;
+        try {
+          win = window.open(rawUrl, "_blank", "noopener,noreferrer");
+        } catch {
+          win = null;
+        }
+        const blocked = !win || win.closed || typeof win.closed === "undefined";
+        results.push({ name: act.name || "Link", url: rawUrl, blocked });
+        if (blocked && !blockedNoticeShown) {
+          blockedNoticeShown = true;
+          showBlockedPopupHelper(list.slice(idx));
+        }
+      };
+      if (idx === 0) {
+        attemptOpen();
+      } else {
+        setTimeout(attemptOpen, idx * 250);
+      }
     });
+    return results;
   }
 
   function handleWebStudyTimer(timer) {
@@ -476,7 +606,11 @@
     try { window.speechSynthesis?.cancel(); } catch {}
     window.VaniLipSync?.stop();
     window.vaniAudioLevel = 0;
+    if (threeHeartBgEl) {
+      threeHeartBgEl.style.setProperty("--heart-audio-pulse", "0");
+    }
     setSpeakingActiveState(false);
+    window.vaniAvatar?.setExpression?.(currentMood === "partner" ? "warm" : "focused");
     btnStopSpeaking.innerHTML = SVG_ICONS.pause;
     if (activeSpeechResolve) {
       const done = activeSpeechResolve;
@@ -576,6 +710,16 @@
     return null;
   }
 
+  function extractExpressionFromCue(text = "", tones = []) {
+    const firstTone = String(Array.isArray(tones) && tones[0] ? tones[0] : "").toLowerCase();
+    const cueMatch = String(text || "").match(/^\s*\[(warm|excited|thoughtful|soft|playful|focused)\]/i);
+    const detected = (cueMatch && cueMatch[1].toLowerCase()) || firstTone;
+    if (detected && ["warm", "excited", "thoughtful", "soft", "playful", "focused"].includes(detected)) {
+      return detected;
+    }
+    return currentMood === "partner" ? "warm" : "focused";
+  }
+
   async function playVoiceReply(text, audioB64, mime, fallback, extra = [], tones = []) {
     if (isMuted || !text) return;
     stopSpeaking();
@@ -584,6 +728,7 @@
     activeSpokenText = text;
     activeCaptionWords = text.split(/\s+/).filter(Boolean);
     renderCaptions(activeCaptionWords, 0);
+    window.vaniAvatar?.setExpression?.(extractExpressionFromCue(text, tones));
 
     try {
       if (audioB64) {
@@ -757,17 +902,19 @@
   });
 
   // Dual visualizer + Voice Toggle + Pause/Resume
-  btnVoiceToggle.addEventListener("click", async () => {
+  async function toggleVoiceOutput() {
     isMuted = !isMuted;
     btnVoiceToggle.innerHTML = isMuted ? SVG_ICONS.volumeOff : SVG_ICONS.volumeOn;
-    pillVoice.textContent = isMuted ? "Voice Muted" : "Voice On";
     if (isMuted) stopSpeaking();
+    updateVoicePill();
     authFetch("/api/voice-toggle", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ muted: isMuted }),
     }).catch(() => {});
-  });
+  }
+  btnVoiceToggle.addEventListener("click", toggleVoiceOutput);
+  pillVoice?.addEventListener("click", toggleVoiceOutput);
 
   btnStopSpeaking.addEventListener("click", () => {
     if (!currentAudio) return;
@@ -782,6 +929,7 @@
       btnStopSpeaking.innerHTML = SVG_ICONS.pause;
       setSpeakingActiveState(true);
     }
+    updateVoicePill();
   });
 
   // Hands-free mic (Full VAD + MediaRecorder + /api/voice-chat + SpeechRecognition + Barge-In)
@@ -1082,6 +1230,7 @@
       if (isVoice) {
         onsetMs += dt;
         silenceStartedAt = 0;
+        window.vaniAvatar?.setAttentiveListening?.(true);
         if (!speechDetected && onsetMs >= 180) {
           speechDetected = true;
           speechStartedAt = now;
@@ -1110,9 +1259,12 @@
             mediaRecorder.stop();
           }
         } else if (now - captureStartedAt > 13000 && mediaRecorder?.state === "recording") {
+          window.vaniAvatar?.setAttentiveListening?.(false);
           mediaRecorder._markDiscard();
           mediaRecorder.stop();
           startUtteranceRecorder();
+        } else if (!speechDetected) {
+          window.vaniAvatar?.setAttentiveListening?.(false);
         }
       }
     };
@@ -1275,6 +1427,7 @@
     if (morph && themeChanged) triggerMoodWave(nextMood);
     document.documentElement.setAttribute("data-mood", currentMood);
     document.documentElement.setAttribute("data-theme", currentMood);
+    window.vaniAvatar?.setExpression?.(currentMood === "partner" ? "warm" : "focused");
     setMoodVisualButton(mode);
     if (thinkingBar) {
       thinkingBar.dataset.indicator = currentMood === "partner" ? "heart" : "book";
@@ -1308,6 +1461,11 @@
   });
   document.addEventListener("click", (e) => {
     if (!topMenuPopover.contains(e.target) && e.target !== btnTopMenu) setTopMenuOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && topMenuPopover && !topMenuPopover.classList.contains("hidden")) {
+      setTopMenuOpen(false);
+    }
   });
 
   // -------------------------------------------------------------------------
@@ -1658,6 +1816,56 @@
     } catch (err) {
       if (cfgSaveFeedback) cfgSaveFeedback.textContent = err.message;
     }
+  });
+
+  function getCustomAvatarStorageKey(user = currentUser) {
+    return user?.id ? `vani_custom_avatar_${user.id}` : "";
+  }
+
+  function applyCustomAvatarForUser(user = currentUser) {
+    const key = getCustomAvatarStorageKey(user);
+    let saved = "";
+    if (key) {
+      try { saved = localStorage.getItem(key) || ""; } catch {}
+    }
+    const targetSrc = saved || "./assets/vani-avatar.png?v=20261218";
+    window.vaniAvatar?.setAvatarSrc?.(saved || "");
+    if (cfgAvatarPreview) cfgAvatarPreview.src = targetSrc;
+  }
+
+  btnCfgAvatarUpload?.addEventListener("click", () => {
+    if (cfgAvatarFileInput) {
+      cfgAvatarFileInput.value = "";
+      cfgAvatarFileInput.click();
+    }
+  });
+
+  cfgAvatarFileInput?.addEventListener("change", () => {
+    const file = cfgAvatarFileInput.files?.[0];
+    if (!file || !file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      if (!dataUrl.startsWith("data:image/")) return;
+      const key = getCustomAvatarStorageKey();
+      if (key) {
+        try { localStorage.setItem(key, dataUrl); } catch {}
+      }
+      window.vaniAvatar?.setAvatarSrc?.(dataUrl);
+      if (cfgAvatarPreview) cfgAvatarPreview.src = dataUrl;
+      if (cfgSaveFeedback) cfgSaveFeedback.textContent = "Custom avatar updated cleanly!";
+    };
+    reader.readAsDataURL(file);
+  });
+
+  btnCfgAvatarReset?.addEventListener("click", () => {
+    const key = getCustomAvatarStorageKey();
+    if (key) {
+      try { localStorage.removeItem(key); } catch {}
+    }
+    window.vaniAvatar?.setAvatarSrc?.("");
+    if (cfgAvatarPreview) cfgAvatarPreview.src = "./assets/vani-avatar.png?v=20261218";
+    if (cfgSaveFeedback) cfgSaveFeedback.textContent = "Restored default Vani portrait.";
   });
 
   btnCfgReset?.addEventListener("click", async () => {
@@ -2515,6 +2723,8 @@
     googleLoginOverlay.classList.add("hidden");
     showAuthError("");
     showAuthSuccess("");
+    applyCustomAvatarForUser(user);
+    window.vaniAvatar?.setExpression?.(currentMood === "partner" ? "warm" : "focused");
 
     if (menuUserProfile && user) {
       menuUserProfile.classList.remove("hidden");
@@ -2646,24 +2856,114 @@
     showGoogleLogin("Signed out cleanly.", { isSuccess: true, defaultToSignUp: false });
   });
 
-  // Telemetry & Ping
-  async function pollCloudHealth() {
-    const start = performance.now();
+  // Telemetry, Warmup + Rolling 3-Ping RTT (10s), Real Sync Status, Voice & Battery Pills
+  const pingSamples = [];
+  let pingWarmedUp = false;
+
+  function applyPingUi(avgMs, online = true) {
+    if (!pillPing) return;
+    pillPing.classList.remove("ping-good", "ping-mid", "ping-bad");
+    if (!online || avgMs === null || !Number.isFinite(avgMs)) {
+      pillPing.textContent = "Offline";
+      pillPing.classList.add("ping-bad");
+      return;
+    }
+    const ms = Math.max(1, Math.round(avgMs));
+    pillPing.textContent = `${ms} ms`;
+    if (ms < 150) pillPing.classList.add("ping-good");
+    else if (ms < 400) pillPing.classList.add("ping-mid");
+    else pillPing.classList.add("ping-bad");
+  }
+
+  async function warmupPingOnce() {
+    if (pingWarmedUp) return;
+    pingWarmedUp = true;
     try {
-      const res = await authFetch("/api/health");
-      const ms = Math.round(performance.now() - start);
-      if (pillPing) pillPing.textContent = `Ping ${ms} ms`;
-      if (pillCloud && res.ok) pillCloud.textContent = "Cloud Synced";
+      await fetch(apiUrl("/api/ping"), { cache: "no-store", credentials: "include" });
+    } catch {}
+  }
+
+  async function measureLivePing() {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      applyPingUi(null, false);
+      renderSyncPill("offline");
+      return null;
+    }
+    await warmupPingOnce();
+    const t0 = performance.now();
+    try {
+      const res = await fetch(apiUrl("/api/ping"), { cache: "no-store", credentials: "include" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rtt = Math.max(1, Math.round(performance.now() - t0));
+      pingSamples.push(rtt);
+      if (pingSamples.length > 3) pingSamples.shift();
+      const avg = Math.round(pingSamples.reduce((a, b) => a + b, 0) / pingSamples.length);
+      applyPingUi(avg, true);
+      if (syncInFlightCount === 0 && lastSyncOk) renderSyncPill("synced");
+      return avg;
     } catch {
-      if (pillCloud) pillCloud.textContent = "Offline";
+      applyPingUi(null, false);
+      renderSyncPill("offline");
+      return null;
     }
   }
+
+  async function checkBackendHealthAndRetry() {
+    renderSyncPill("syncing");
+    try {
+      const res = await authFetch("/api/health");
+      const data = await res.json().catch(() => ({}));
+      lastSyncOk = Boolean(res.ok && data?.ok);
+      renderSyncPill(lastSyncOk ? "synced" : "offline");
+      if (lastSyncOk && isSessionReady) {
+        refreshMemories().catch(() => {});
+      }
+      return lastSyncOk;
+    } catch {
+      lastSyncOk = false;
+      renderSyncPill("offline");
+      return false;
+    }
+  }
+
+  pillCloud?.addEventListener("click", () => {
+    checkBackendHealthAndRetry();
+  });
+  window.addEventListener("online", () => {
+    measureLivePing();
+    checkBackendHealthAndRetry();
+  });
+  window.addEventListener("offline", () => {
+    applyPingUi(null, false);
+    renderSyncPill("offline");
+  });
+
+  function applyBatteryState(batObj = null) {
+    if (!pillBattery) return;
+    if (!batObj || typeof batObj.level !== "number" || !Number.isFinite(batObj.level)) {
+      pillBattery.textContent = "AC";
+      pillBattery.title = "Power: AC / Wall";
+      return;
+    }
+    const pct = Math.max(0, Math.min(100, Math.round(batObj.level * 100)));
+    if (batObj.charging) {
+      pillBattery.textContent = pct >= 99 ? "AC" : `⚡ ${pct}%`;
+      pillBattery.title = `Charging (${pct}%)`;
+    } else {
+      pillBattery.textContent = `${pct}%`;
+      pillBattery.title = `On Battery (${pct}%)`;
+    }
+  }
+
   if (navigator.getBattery) {
     navigator.getBattery().then((b) => {
-      const upd = () => { if (pillBattery) pillBattery.textContent = `${Math.round(b.level * 100)}%`; };
+      const upd = () => applyBatteryState(b);
       upd();
       b.addEventListener("levelchange", upd);
-    }).catch(() => {});
+      b.addEventListener("chargingchange", upd);
+    }).catch(() => applyBatteryState(null));
+  } else {
+    applyBatteryState(null);
   }
 
   window.VaniWebDebug = {
@@ -2676,7 +2976,25 @@
       onboardingOpen: Boolean(onboardingModal && !onboardingModal.classList.contains("hidden")),
       isMuted,
       handsFreeActive,
+      pingSamples: [...pingSamples],
     }),
+    getPillStates: () => ({
+      pingText: pillPing?.textContent || "",
+      pingClass: pillPing?.className || "",
+      voiceText: pillVoice?.textContent || "",
+      syncText: pillCloud?.textContent || "",
+      batteryText: pillBattery?.textContent || "",
+      moodText: btnMood?.textContent?.trim() || "",
+    }),
+    measureLivePing,
+    updateVoicePill,
+    toggleVoiceOutput,
+    setSyncState(state) {
+      if (state === "offline") lastSyncOk = false;
+      if (state === "synced") lastSyncOk = true;
+      renderSyncPill(state);
+    },
+    applyBatteryState,
     analyzeTranscriptTurnCompletion,
     executeBrowserActions,
     handleWebStudyTimer,
@@ -2688,8 +3006,10 @@
   };
 
   async function boot() {
-    pollCloudHealth();
-    setInterval(pollCloudHealth, 15000);
+    updateVoicePill();
+    await warmupPingOnce();
+    measureLivePing();
+    setInterval(measureLivePing, 10000);
     await initGoogleButton();
     try {
       const meRes = await apiFetch("/api/auth/me");

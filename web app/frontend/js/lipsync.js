@@ -293,7 +293,8 @@
       let targetUpper = 0;
 
       if (this.active && (audioPlaying || simLevel > 0)) {
-        const acoustic = audioPlaying
+        const hasLiveAnalyser = Boolean(audioPlaying && analyser && timeData);
+        const acoustic = hasLiveAnalyser
           ? this.analyzeAudio(analyser, timeData, freqData)
           : { rawRms: simLevel * 0.22, rms: Math.min(1, simLevel), bandEnergy: simLevel * 0.65, f1: simLevel * 0.7, f2: simLevel * 0.4 };
 
