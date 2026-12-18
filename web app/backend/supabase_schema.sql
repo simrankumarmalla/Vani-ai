@@ -73,6 +73,10 @@ CREATE TABLE IF NOT EXISTS public.chat_history (
   content TEXT NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+ALTER TABLE public.chat_history
+  DROP CONSTRAINT IF EXISTS chat_history_mood_check;
+ALTER TABLE public.chat_history
+  ADD CONSTRAINT chat_history_mood_check CHECK (char_length(mood) BETWEEN 1 AND 64);
 CREATE INDEX IF NOT EXISTS idx_chat_history_user_mood ON public.chat_history(user_id, mood, created_at DESC);
 
 -- 7. Per-User Personalized Agent Config (Tone, Renameable Modes, Quick Apps)
@@ -111,10 +115,23 @@ ALTER TABLE public.user_agent_configs ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON public.users, public.user_memories, public.user_goals, public.progress_logs, public.proactive_suggestions, public.chat_history, public.user_agent_configs FROM anon;
 
+DROP POLICY IF EXISTS "service_role_all_users" ON public.users;
 CREATE POLICY "service_role_all_users" ON public.users FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "service_role_all_memories" ON public.user_memories;
 CREATE POLICY "service_role_all_memories" ON public.user_memories FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "service_role_all_goals" ON public.user_goals;
 CREATE POLICY "service_role_all_goals" ON public.user_goals FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "service_role_all_logs" ON public.progress_logs;
 CREATE POLICY "service_role_all_logs" ON public.progress_logs FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "service_role_all_suggestions" ON public.proactive_suggestions;
 CREATE POLICY "service_role_all_suggestions" ON public.proactive_suggestions FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "service_role_all_chats" ON public.chat_history;
 CREATE POLICY "service_role_all_chats" ON public.chat_history FOR ALL TO service_role USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "service_role_all_user_configs" ON public.user_agent_configs;
 CREATE POLICY "service_role_all_user_configs" ON public.user_agent_configs FOR ALL TO service_role USING (true) WITH CHECK (true);
