@@ -13,6 +13,7 @@ const WEB_APP_DIR = path.resolve(__dirname, "..");
 
 function redactSecrets(text) {
   return String(text || "")
+    .replace(/\b(sb_(?:secret|publishable)_[A-Za-z0-9_-]{8,})\b/g, "[REDACTED_SUPABASE_KEY]")
     .replace(/\b(sk_[A-Za-z0-9_-]{8,})\b/g, "[REDACTED_ELEVENLABS_KEY]")
     .replace(/\b(AIza[A-Za-z0-9_-]{16,})\b/g, "[REDACTED_GEMINI_KEY]")
     .replace(/\b(eyJhbGciOi[A-Za-z0-9_.-]{16,})\b/g, "[REDACTED_JWT]")

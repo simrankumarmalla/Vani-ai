@@ -198,9 +198,12 @@ class CloudMemoryStore {
     const endpoint = `${this.url}/rest/v1/${table}${query ? `?${query}` : ""}`;
     const headers = {
       apikey: this.key,
-      Authorization: `Bearer ${this.key}`,
       "Content-Type": "application/json",
     };
+    // Legacy Supabase service_role keys are JWTs (eyJ...); modern sb_secret_ keys must only be sent in apikey.
+    if (!this.key.startsWith("sb_")) {
+      headers.Authorization = `Bearer ${this.key}`;
+    }
     if (prefer) headers.Prefer = prefer;
 
     const timeoutMs = Math.max(200, parseInt(process.env.VANI_SUPABASE_TIMEOUT_MS || "15000", 10) || 15000);
