@@ -229,6 +229,14 @@ function createApp() {
     });
   });
 
+  function safeAuthErrorMessage(err, fallback = "Authentication request failed.") {
+    const raw = redactSecrets(err?.message || fallback);
+    if (!raw || /Supabase HTTP|\{"code":|"details":|Failing row|\$2[aby]\$/i.test(raw)) {
+      return fallback;
+    }
+    return raw;
+  }
+
   async function handleEmailSignup(req, res) {
     try {
       const email = String(req.body?.email || "").trim().toLowerCase();
@@ -241,10 +249,11 @@ function createApp() {
       const user = await memory.registerEmailUser({ email, passwordHash, name });
       return await issueUserSession(res, req, user, 201);
     } catch (err) {
+      console.error("[Auth Signup Error]", redactSecrets(err?.pgMessage || err?.message || err));
       const status = err.statusCode || 400;
       return res.status(status).json({
         ok: false,
-        error: redactSecrets(err.message || "Sign up failed."),
+        error: safeAuthErrorMessage(err, "Could not create account. Please try again."),
       });
     }
   }
@@ -274,9 +283,10 @@ function createApp() {
       }
       return await issueUserSession(res, req, userRow, 200);
     } catch (err) {
+      console.error("[Auth Login Error]", redactSecrets(err?.pgMessage || err?.message || err));
       return res.status(401).json({
         ok: false,
-        error: redactSecrets(err.message || "Login failed."),
+        error: safeAuthErrorMessage(err, "Could not sign in right now. Please try again."),
       });
     }
   });
@@ -288,9 +298,10 @@ function createApp() {
       const user = await memory.upsertGoogleUser(googleProfile);
       return await issueUserSession(res, req, user, 200);
     } catch (err) {
+      console.error("[Auth Google Error]", redactSecrets(err?.pgMessage || err?.message || err));
       return res.status(401).json({
         ok: false,
-        error: redactSecrets(err.message || "Google authentication failed."),
+        error: safeAuthErrorMessage(err, "Google authentication failed."),
       });
     }
   });
@@ -314,9 +325,10 @@ function createApp() {
         message: "If an account exists for that email, a 6-digit verification code has been sent.",
       });
     } catch (err) {
+      console.error("[Auth Forgot Password Error]", redactSecrets(err?.pgMessage || err?.message || err));
       return res.status(500).json({
         ok: false,
-        error: redactSecrets(err.message || "Could not process password reset request."),
+        error: safeAuthErrorMessage(err, "Could not process password reset request."),
       });
     }
   });
@@ -343,10 +355,11 @@ function createApp() {
         message: "Password updated successfully! You can now sign in with your new password.",
       });
     } catch (err) {
+      console.error("[Auth Reset Password Error]", redactSecrets(err?.pgMessage || err?.message || err));
       const status = err.statusCode || 400;
       return res.status(status).json({
         ok: false,
-        error: redactSecrets(err.message || "Password reset failed."),
+        error: safeAuthErrorMessage(err, "Password reset failed."),
       });
     }
   });

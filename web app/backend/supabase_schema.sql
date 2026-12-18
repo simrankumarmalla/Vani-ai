@@ -26,6 +26,8 @@ ALTER TABLE public.users
 ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS password_hash TEXT;
 ALTER TABLE public.users
+  ALTER COLUMN password_hash DROP NOT NULL;
+ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS auth_provider TEXT NOT NULL DEFAULT 'email';
 ALTER TABLE public.users
   ADD COLUMN IF NOT EXISTS google_sub TEXT;

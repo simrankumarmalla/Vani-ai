@@ -17,6 +17,8 @@ function redactSecrets(text) {
     .replace(/\b(sk_[A-Za-z0-9_-]{8,})\b/g, "[REDACTED_ELEVENLABS_KEY]")
     .replace(/\b(AIza[A-Za-z0-9_-]{16,})\b/g, "[REDACTED_GEMINI_KEY]")
     .replace(/\b(eyJhbGciOi[A-Za-z0-9_.-]{16,})\b/g, "[REDACTED_JWT]")
+    .replace(/\$2[aby]\$\d{2}\$[./A-Za-z0-9]{20,}/g, "[REDACTED_HASH]")
+    .replace(/\bscrypt\$[0-9a-f]{16,}\$[0-9a-f]{32,}\b/gi, "[REDACTED_HASH]")
     .replace(/(Bearer\s+)[A-Za-z0-9._-]{12,}/gi, "$1[REDACTED_TOKEN]");
 }
 

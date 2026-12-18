@@ -256,24 +256,48 @@ class CloudMemoryStore {
     });
     if (!res.ok) {
       const txt = await res.text().catch(() => "");
-      const safeTxt = redactSecrets(txt);
-      const colMatch = safeTxt.match(/Could not find the '([^']+)' column of '([^']+)'/i);
+      let errJson = null;
+      try { errJson = txt ? JSON.parse(txt) : null; } catch {}
+      const pgCode = String(errJson?.code || "").trim();
+      const pgMessage = redactSecrets(errJson?.message || txt || `HTTP ${res.status}`);
+      const colMatch = pgMessage.match(/Could not find the '([^']+)' column of '([^']+)'/i);
+      const missingColumn = colMatch ? colMatch[1] : "";
+
       if (colMatch) {
         console.error(
           `[Supabase Schema Error] table="${colMatch[2]}" column="${colMatch[1]}" status=${res.status} (PGRST204)`
         );
-      } else if (res.status >= 400) {
-        console.error(`[Supabase HTTP ${res.status}] table="${table}": ${safeTxt.slice(0, 180)}`);
+      } else {
+        console.error(
+          `[Supabase HTTP ${res.status}] table="${table}" code="${pgCode || "unknown"}": ${pgMessage.slice(0, 220)}`
+        );
       }
-      if (res.status === 401 && /42501|permission denied for table/i.test(txt)) {
+
+      if (res.status === 401 && /42501|permission denied for table/i.test(`${pgCode} ${pgMessage}`)) {
         const hint = this._isPublishableKey
           ? "Render SUPABASE_SERVICE_KEY is set to the public anon/publishable key. Replace it with your Supabase Secret (service_role) key in Render Environment Variables."
           : "Supabase denied table access (42501). Ensure Render SUPABASE_SERVICE_KEY uses the Supabase Secret (service_role) key and supabase_schema.sql has been executed.";
         const err = new Error(hint);
         err.statusCode = 500;
+        err.pgCode = pgCode;
+        err.pgMessage = pgMessage;
         throw err;
       }
-      throw new Error(`Supabase HTTP ${res.status}: ${safeTxt.slice(0, 180)}`);
+
+      if (pgCode === "23505") {
+        const err = new Error("An account with this email already exists. Sign in instead.");
+        err.statusCode = 409;
+        err.pgCode = pgCode;
+        err.pgMessage = pgMessage;
+        throw err;
+      }
+
+      const err = new Error("Could not save data to the database. Please try again.");
+      err.statusCode = res.status >= 500 ? 502 : 400;
+      err.pgCode = pgCode;
+      err.pgMessage = pgMessage;
+      err.missingColumn = missingColumn;
+      throw err;
     }
     const text = await res.text();
     return text ? JSON.parse(text) : null;
@@ -299,13 +323,18 @@ class CloudMemoryStore {
       try {
         return await this._rest("users", query, { method, body: payload, prefer });
       } catch (err) {
-        const msg = String(err?.message || "");
-        const colMatch = msg.match(/Could not find the '([^']+)' column of 'users'/i);
-        if (colMatch && OPTIONAL_USERS_COLUMNS.has(colMatch[1]) && colMatch[1] in payload) {
-          delete payload[colMatch[1]];
+        const pgMsg = String(err?.pgMessage || err?.message || "");
+        const missingCol = err?.missingColumn || (pgMsg.match(/Could not find the '([^']+)' column of 'users'/i)?.[1] || "");
+        if (missingCol && OPTIONAL_USERS_COLUMNS.has(missingCol) && missingCol in payload) {
+          delete payload[missingCol];
           continue;
         }
-        if (/google_sub.*23502|null value in column "google_sub"/i.test(msg) && emailFallback) {
+        if (
+          (err?.pgCode === "23502" || /23502|null value in column "google_sub"|not-null constraint/i.test(pgMsg)) &&
+          /google_sub/i.test(`${pgMsg} ${payload.google_sub === null ? "google_sub" : ""}`) &&
+          emailFallback &&
+          payload.google_sub === null
+        ) {
           payload.google_sub = `email:${emailFallback}`;
           continue;
         }
