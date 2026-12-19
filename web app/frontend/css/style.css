@@ -1643,6 +1643,16 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   color: var(--text-main);
   margin: 0;
 }
+.know-agent-note {
+  margin: 10px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid rgba(148, 163, 184, 0.28);
+  font-size: 13px;
+  font-weight: 600;
+  font-style: italic;
+  line-height: 1.5;
+  color: var(--text-accent);
+}
 
 @media (max-width: 1024px) and (min-width: 768px) {
   html, body {
