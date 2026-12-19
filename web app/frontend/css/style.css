@@ -473,75 +473,61 @@ html, body {
 .pill-syncing { color: #1D4ED8; background: linear-gradient(145deg, rgba(239, 246, 255, 0.88), rgba(219, 234, 254, 0.62)); }
 .pill-offline { color: #991B1B; background: linear-gradient(145deg, rgba(254, 242, 242, 0.88), rgba(254, 226, 226, 0.62)); }
 
-/* Single-Name Concise CSS Hover Pill Tooltips */
-[data-tooltip] {
-  position: relative;
-}
-[data-tooltip]:not([data-tooltip=""])::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%) translateY(4px);
-  padding: 5px 10px;
+/* Floating Hover Pill (i | Button Name) */
+.hover-pill {
+  position: fixed;
+  z-index: 9999;
+  background: var(--lg-card-fill, rgba(255, 255, 255, 0.94));
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--glass-rim, rgba(255, 255, 255, 0.9));
   border-radius: 999px;
-  background: var(--lg-card-fill, rgba(255, 255, 255, 0.92));
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid var(--glass-rim);
-  box-shadow: var(--lg-shadow-card);
-  color: var(--text-main);
-  font-size: 11.5px;
+  padding: 5px 14px 5px 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  box-shadow: var(--lg-shadow-card), 0 8px 22px -6px var(--glass-shadow);
+  pointer-events: none;
+  animation: pillFadeIn 0.14s ease-out;
+}
+
+.hover-pill.hidden {
+  display: none !important;
+}
+
+@keyframes pillFadeIn {
+  from { opacity: 0; transform: translateY(3px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.hover-pill-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent, #2563EB);
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hover-pill-sep {
+  width: 1px;
+  height: 14px;
+  background: rgba(148, 163, 184, 0.42);
+  flex-shrink: 0;
+}
+
+.hover-pill-name {
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
+  color: var(--text-main, #0F172A);
   white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  z-index: 120;
-  transition: opacity 150ms ease, transform 150ms ease, visibility 150ms ease;
-}
-[data-tooltip]:not([data-tooltip=""]):hover::after,
-[data-tooltip]:not([data-tooltip=""]):focus-visible::after {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(-50%) translateY(0);
-}
-[data-tooltip-pos="bottom"]::after {
-  top: calc(100% + 8px);
-  bottom: auto;
-  transform: translateX(-50%) translateY(-4px);
-}
-[data-tooltip-pos="bottom"]:hover::after,
-[data-tooltip-pos="bottom"]:focus-visible::after {
-  transform: translateX(-50%) translateY(0);
-}
-[data-tooltip-pos="left"]::after {
-  top: 50%;
-  bottom: auto;
-  left: auto;
-  right: calc(100% + 8px);
-  transform: translateY(-50%) translateX(4px);
-}
-[data-tooltip-pos="left"]:hover::after,
-[data-tooltip-pos="left"]:focus-visible::after {
-  transform: translateY(-50%) translateX(0);
-}
-[data-tooltip-align="right"]::after {
-  left: auto;
-  right: 0;
-  transform: translateY(4px);
-}
-[data-tooltip-align="right"]:hover::after,
-[data-tooltip-align="right"]:focus-visible::after {
-  transform: translateY(0);
-}
-[data-tooltip-pos="bottom"][data-tooltip-align="right"]::after {
-  transform: translateY(-4px);
-}
-[data-tooltip-pos="bottom"][data-tooltip-align="right"]:hover::after,
-[data-tooltip-pos="bottom"][data-tooltip-align="right"]:focus-visible::after {
-  transform: translateY(0);
 }
 
 /* Vector SVG Action Buttons (Liquid Glass Specular Surfaces, Zero Layout Shift) */

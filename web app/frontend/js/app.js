@@ -2897,18 +2897,78 @@
     showGoogleLogin("Signed out cleanly.", { isSuccess: true, defaultToSignUp: false });
   });
 
-  // Real Sync Status, Voice, Battery Pills & Hover Tooltip Viewport Clamp
+  // Real Sync Status, Voice, Battery Pills & Floating Hover Pill (i | Button Name)
+  const hoverPill = $("hoverPill");
+  const hoverPillName = $("hoverPillName");
+  let activeTooltipTarget = null;
+
+  function hideHoverPill() {
+    activeTooltipTarget = null;
+    if (hoverPill) {
+      hoverPill.classList.add("hidden");
+      hoverPill.setAttribute("aria-hidden", "true");
+    }
+  }
+
+  function showHoverPillForTarget(target) {
+    if (!hoverPill || !hoverPillName || !target) return;
+    const label = String(target.dataset.tooltip || "").trim();
+    if (!label) return hideHoverPill();
+
+    activeTooltipTarget = target;
+    hoverPillName.textContent = label;
+    hoverPill.classList.remove("hidden");
+    hoverPill.setAttribute("aria-hidden", "false");
+
+    const rect = target.getBoundingClientRect();
+    const pillRect = hoverPill.getBoundingClientRect();
+    const gap = 8;
+
+    let left = rect.left + rect.width / 2 - pillRect.width / 2;
+    let top;
+
+    if (target.dataset.tooltipPos === "left") {
+      left = rect.left - pillRect.width - gap;
+      top = rect.top + rect.height / 2 - pillRect.height / 2;
+      if (left < 8) left = rect.right + gap;
+    } else if (target.dataset.tooltipPos === "bottom" || rect.top < pillRect.height + 16) {
+      top = rect.bottom + gap;
+    } else {
+      top = rect.top - pillRect.height - gap;
+    }
+
+    if (target.dataset.tooltipAlign === "right" && target.dataset.tooltipPos !== "left") {
+      left = rect.right - pillRect.width;
+    }
+
+    left = Math.max(8, Math.min(window.innerWidth - pillRect.width - 8, left));
+    top = Math.max(8, Math.min(window.innerHeight - pillRect.height - 8, top));
+
+    hoverPill.style.left = `${Math.round(left)}px`;
+    hoverPill.style.top = `${Math.round(top)}px`;
+  }
+
   document.addEventListener("mouseover", (e) => {
     const target = e.target?.closest?.("[data-tooltip]");
-    if (!target || target.dataset.tooltipPos === "left") return;
-    const rect = target.getBoundingClientRect();
-    if (rect.top < 46 && target.dataset.tooltipPos !== "bottom") {
-      target.dataset.tooltipPos = "bottom";
+    if (!target) {
+      if (activeTooltipTarget) hideHoverPill();
+      return;
     }
-    if (rect.right > window.innerWidth - 90 && !target.dataset.tooltipAlign) {
-      target.dataset.tooltipAlign = "right";
-    }
+    showHoverPillForTarget(target);
   });
+  document.addEventListener("mouseout", (e) => {
+    if (!activeTooltipTarget) return;
+    const related = e.relatedTarget?.closest?.("[data-tooltip]");
+    if (!related) hideHoverPill();
+  });
+  document.addEventListener("focusin", (e) => {
+    const target = e.target?.closest?.("[data-tooltip]");
+    if (target) showHoverPillForTarget(target);
+  });
+  document.addEventListener("focusout", () => hideHoverPill());
+  document.addEventListener("click", () => hideHoverPill());
+  window.addEventListener("scroll", hideHoverPill, true);
+  window.addEventListener("resize", hideHoverPill);
 
   async function checkBackendHealthAndRetry() {
     renderSyncPill("syncing");
