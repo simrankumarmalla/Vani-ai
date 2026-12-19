@@ -2,10 +2,16 @@
 <html lang="en" data-mood="study" data-theme="study">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#eaf2ff" media="(prefers-color-scheme: light)" id="themeColorMeta" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>VANI — Personal Assistant Agent</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261219c" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png" />
+  <link rel="icon" href="/assets/favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="stylesheet" href="/css/style.css?v=20261219e" />
   <script src="/config.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -17,9 +23,13 @@
     <header class="top-header">
       <div class="header-top-row">
         <div class="brand-group">
+          <img src="/assets/vani-logo.png" alt="VANI logo" class="brand-logo-mark" />
           <span class="status-dot" id="statusDot"></span>
           <span class="brand-title" id="brandStatus">VANI</span>
           <span class="panel-subtitle" id="avatarStateLabel">Online</span>
+          <button type="button" class="icon-btn brand-info-btn" id="btnKnowAgent" data-tooltip="Know Your AI Agent" data-tooltip-pos="bottom" aria-label="Know Your AI Agent">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          </button>
         </div>
 
         <div class="status-pills" id="rightStatusBar" aria-label="System Status and Controls">
@@ -172,7 +182,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
         </div>
-        <input type="file" id="filePicker" class="sr-only-input" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.md,.csv,.json,.doc,.docx" />
+        <input type="file" id="filePicker" class="sr-only-input" accept="image/*,.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.md,.csv,.json,.doc,.docx" />
         <textarea
           id="entryMsg"
           class="msg-input msg-textarea"
@@ -372,6 +382,31 @@
     </div>
   </div>
 
+  <!-- Know Your AI Agent Modal -->
+  <div class="modal-backdrop hidden" id="knowAgentModal" role="dialog" aria-modal="true" aria-labelledby="knowAgentTitle">
+    <div class="modal-card know-agent-modal-card">
+      <div class="modal-header">
+        <div class="know-agent-title-row">
+          <img src="/assets/vani-logo.png" alt="VANI logo" class="know-agent-logo" />
+          <h3 id="knowAgentTitle">Know Your AI Agent</h3>
+        </div>
+        <button type="button" class="icon-btn mini-btn" data-close="knowAgentModal" data-tooltip="Close" data-tooltip-align="right" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="know-agent-body">
+        <section class="memory-card know-agent-section">
+          <h4>What Your AI Agent Can Do for You</h4>
+          <p class="know-agent-copy">Your AI agent is your personalized AI companion and productivity assistant built to remember your goals, habits, and preferences across sessions instead of treating every chat like a blank slate. Whether you are studying technical subjects, planning daily productivity, organizing tasks, or looking for warm day-to-day support, your AI agent adapts dynamically through two core personalities—Study (focused, structured coaching) and Life Partner (warm, supportive conversation)—plus any custom modes you create in Settings. You can speak naturally and listen with expressive voice playback and live captions, share images, code, PDFs, or documents up to 15 MB (by upload or direct Ctrl+V paste), launch your Quick Apps and web searches straight from chat, run focus study timers, and let your AI agent track your goals and adjust your action plans as your progress evolves.</p>
+        </section>
+        <section class="memory-card know-agent-section">
+          <h4>How to Use Your AI Agent More Efficiently</h4>
+          <p class="know-agent-copy">To get the most out of your AI agent, start by customizing your Agent Name, preferred Nickname, Custom Tone, and Quick Apps inside ⋮ → Settings so every reply and browser shortcut fits your workflow. Whenever you want your AI agent to remember something permanently—such as an exam date, coding preference, or personal routine—just say 'Remember that...' in chat or manage, edit, search, and filter entries directly inside ⋮ → Memory. Use ⋮ → Goals &amp; Plans to create long-term goals and log incremental progress so your AI agent can adapt your step-by-step plan automatically, and switch seamlessly between modes using the top-right Switch Mode button whenever your focus shifts. While chatting, paste text, code snippets, or screenshots straight into the message box, use the Pause / Resume control in Live Transcript or the Stop button to interrupt long replies anytime, and toggle Voice On / Off whenever you prefer silent text mode.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <!-- Permanent Account Deletion Confirmation Dialog -->
   <div class="modal-backdrop hidden" id="deleteAccountModal" role="dialog" aria-modal="true" aria-labelledby="delAccTitle">
     <div class="modal-card" style="width:min(94vw,430px);">
@@ -475,7 +510,7 @@
   <div class="auth-overlay" id="googleLoginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
     <div class="auth-card">
       <div class="auth-badge" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+        <img src="/assets/vani-logo.png" alt="VANI logo" class="auth-logo-img" />
       </div>
       <h2 class="auth-title" id="loginTitle">Welcome to Vani</h2>
       <p class="auth-subtitle" id="loginSubtitle">Your personal AI that remembers your goals, tone, and progress.</p>
@@ -578,6 +613,6 @@
   <script src="/js/lipsync.js?v=20261219"></script>
   <script src="/js/avatar.js?v=20261219c"></script>
   <script type="module" src="/js/particles.js?v=20261219"></script>
-  <script src="/js/app.js?v=20261219d"></script>
+  <script src="/js/app.js?v=20261219e"></script>
 </body>
 </html>

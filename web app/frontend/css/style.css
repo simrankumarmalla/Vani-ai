@@ -264,8 +264,6 @@ html[data-morphing="true"] .memory-card {
   transition: none;
 }
 
-  --font-bubble: "Fredoka", "Bubblegum Sans", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
-
 * {
   box-sizing: border-box;
   margin: 0;
@@ -319,8 +317,10 @@ html, body {
     "header right"
     "center right";
   width: 100vw;
-  height: 100vh;
-  padding: 12px;
+  max-width: 100vw;
+  height: 100dvh;
+  min-height: 100svh;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   gap: 12px;
   overflow: hidden;
   box-sizing: border-box;
@@ -350,7 +350,35 @@ html, body {
   gap: 12px;
 }
 
-.brand-group { display: flex; align-items: center; gap: 9px; }
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.brand-logo-mark {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 6px rgba(37, 99, 235, 0.28));
+}
+
+.icon-btn.brand-info-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 50%;
+  color: var(--accent);
+}
+
+.icon-btn.brand-info-btn svg {
+  width: 17px;
+  height: 17px;
+}
 
 .top-menu-wrap {
   position: relative;
@@ -473,7 +501,7 @@ html, body {
 .pill-syncing { color: #1D4ED8; background: linear-gradient(145deg, rgba(239, 246, 255, 0.88), rgba(219, 234, 254, 0.62)); }
 .pill-offline { color: #991B1B; background: linear-gradient(145deg, rgba(254, 242, 242, 0.88), rgba(254, 226, 226, 0.62)); }
 
-/* Floating Hover Pill (i | Button Name) */
+/* Floating Hover Pill (i | Button Name) - Desktop Pointer Only */
 .hover-pill {
   position: fixed;
   z-index: 9999;
@@ -489,6 +517,12 @@ html, body {
   box-shadow: var(--lg-shadow-card), 0 8px 22px -6px var(--glass-shadow);
   pointer-events: none;
   animation: pillFadeIn 0.14s ease-out;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .hover-pill {
+    display: none !important;
+  }
 }
 
 .hover-pill.hidden {
@@ -1021,6 +1055,7 @@ html[data-mood="partner"] .study-ambient-field { display: none; }
   border-radius: 14px;
   padding: 12px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1076,7 +1111,7 @@ html[data-mood="partner"] .study-ambient-field { display: none; }
 .chat-row.vani .chat-bubble { background: linear-gradient(145deg, rgba(255, 255, 255, 0.86), var(--bubble-vani-bg)); border: 1px solid var(--glass-rim); border-top-left-radius: 4px; }
 .chat-row.simran .chat-bubble { background: linear-gradient(145deg, var(--glass-btn-top), var(--bubble-user-bg)); border: 1px solid var(--glass-rim); border-top-right-radius: 4px; }
 .bubble-header { font-size: 11.5px; font-weight: 600; color: var(--text-accent); margin-bottom: 2px; }
-.bubble-body { white-space: pre-wrap; color: var(--text-main); }
+.bubble-body { white-space: pre-wrap; color: var(--text-main); overflow-wrap: anywhere; word-break: break-word; }
 .bubble-meta {
   display: flex;
   align-items: center;
@@ -1334,6 +1369,9 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
 .msg-textarea {
   flex: 0 0 auto;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   height: calc(8 * 1.45em + 18px);
   min-height: calc(8 * 1.45em + 18px);
   max-height: 220px;
@@ -1571,25 +1609,228 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
 .sys-logs-section { flex: 1; min-height: 120px; display: flex; flex-direction: column; }
 .sys-logs-box { flex: 1; background: var(--lg-sub-fill); border: 1px solid var(--glass-rim); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; color: var(--text-secondary); overflow-y: auto; white-space: pre-wrap; box-shadow: var(--lg-shadow-card); }
 
-@media (max-width: 920px) {
+.know-agent-modal-card {
+  width: min(640px, 95vw);
+  max-height: 88dvh;
+  overflow-y: auto;
+}
+.know-agent-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.know-agent-logo {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.know-agent-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+.know-agent-section h4 {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-accent);
+  margin-bottom: 8px;
+}
+.know-agent-copy {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-main);
+  margin: 0;
+}
+
+@media (max-width: 1024px) and (min-width: 768px) {
+  html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  .app-shell {
+    width: 100%;
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr) clamp(260px, 36vw, 340px);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "header header"
+      "center right";
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    gap: 10px;
+    overflow-x: clip;
+  }
+  .left-panel,
+  .right-panel,
+  .top-header,
+  .input-bar,
+  .caption-card,
+  .caption-main { min-width: 0; max-width: 100%; }
+  .top-header { padding: 6px 10px; }
+  .header-top-row { flex-wrap: wrap; gap: 8px; }
+  .status-pills { gap: 5px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .status-pills::-webkit-scrollbar { display: none; }
+  .pill { padding: 4px 9px; font-size: 11.5px; }
+  .caption-card { gap: 8px; padding: 10px 12px; }
+  .dual-viz-bar { min-width: 150px; max-width: 190px; }
+}
+
+@media (max-width: 767px) {
+  html, body {
+    height: 100dvh;
+    min-height: 100svh;
+    overflow-x: clip;
+  }
   .app-shell {
     display: flex;
     flex-direction: column;
-    height: auto;
-    min-height: 100vh;
+    width: 100%;
+    height: 100dvh;
+    min-height: 100svh;
+    padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    gap: 6px;
+    overflow-x: clip;
     overflow-y: auto;
-    gap: 8px;
   }
-  .top-header { padding: 6px 14px; }
-  .caption-card { flex-direction: column; }
-  .dual-viz-bar { min-width: 0; max-width: none; }
-  .left-panel { min-height: 360px; }
-  .right-panel { flex: 1; min-height: 380px; }
+  .top-header {
+    position: sticky;
+    top: 0;
+    z-index: 32;
+    padding: 4px 6px;
+    flex-shrink: 0;
+  }
+  .header-top-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .brand-group { gap: 6px; }
+  .brand-title { font-size: 15px; }
+  .panel-subtitle { font-size: 11.5px; }
+  .icon-btn.brand-info-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .status-pills {
+    flex: 1 1 auto;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 5px;
+    padding-bottom: 2px;
+  }
+  .status-pills::-webkit-scrollbar { display: none; }
+  .pill {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    font-size: 11.5px;
+  }
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .icon-btn.mode-switch-pill {
+    height: 40px;
+    min-height: 40px;
+    padding: 0 11px;
+  }
+  .left-panel {
+    flex: 0 0 auto;
+    padding: 4px 6px;
+    gap: 6px;
+    overflow: visible;
+  }
+  .stage-viewport {
+    height: clamp(175px, 27dvh, 250px);
+    min-height: 165px;
+    flex: 0 0 auto;
+  }
+  .avatar-portrait-img {
+    height: 92%;
+    max-width: clamp(150px, 52vw, 240px);
+  }
+  .caption-card {
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 10px;
+    gap: 8px;
+    min-height: 60px;
+  }
+  .caption-label { font-size: 10.5px; }
+  .caption-words { font-size: 12.5px; max-height: 44px; overflow-y: auto; }
+  .dual-viz-bar {
+    flex: 0 0 auto;
+    min-width: 128px;
+    max-width: 160px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .right-panel {
+    flex: 1 1 auto;
+    min-height: 240px;
+    padding: 4px 6px;
+    gap: 6px;
+  }
+  .chat-scroll { padding: 8px 4px; }
+  .chat-bubble { max-width: 90%; font-size: 14px; }
+  .input-bar {
+    padding: 6px 4px max(6px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+  .msg-textarea {
+    height: 76px;
+    min-height: 68px;
+    max-height: 140px;
+  }
+  input,
+  textarea,
+  select,
+  .msg-input,
+  .msg-textarea {
+    font-size: 16px !important;
+  }
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modal-card,
+  .compact-apps-modal,
+  .large-modal,
+  .know-agent-modal-card {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: 88dvh;
+    border-radius: 24px 24px 0 0;
+    padding: 16px 14px max(18px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .top-menu-dropdown {
+    position: fixed;
+    top: calc(56px + env(safe-area-inset-top));
+    right: 10px;
+    z-index: 90;
+  }
+  .auth-card {
+    padding: 20px 16px;
+    max-height: 92dvh;
+    overflow-y: auto;
+  }
 }
 
-@media (max-width: 560px) {
-  .app-shell { padding: 6px; gap: 6px; }
-  .icon-btn { width: 36px; height: 36px; min-width: 36px; min-height: 36px; }
+@media (max-width: 360px) {
+  .brand-title { font-size: 14px; }
+  .panel-subtitle { display: none; }
+  .stage-viewport { height: 165px; min-height: 155px; }
+  .caption-card { flex-direction: column; align-items: stretch; }
+  .dual-viz-bar { max-width: none; width: 100%; }
 }
 
 /* =========================================================================
@@ -1666,22 +1907,24 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
 }
 
 .auth-badge {
-  width: 52px;
-  height: 52px;
+  width: 60px;
+  height: 60px;
   margin: 0 auto 10px;
-  border-radius: 14px;
-  background: var(--lg-accent-fill);
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  color: #FFFFFF;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #1E2235, #141726);
+  border: 1px solid rgba(255, 255, 255, 0.72);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8px 22px -6px var(--accent-glow);
+  box-shadow: 0 10px 26px -6px var(--accent-glow);
+  padding: 8px;
 }
 
-.auth-badge svg {
-  width: 24px;
-  height: 24px;
+.auth-badge .auth-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .auth-title {

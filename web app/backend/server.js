@@ -241,16 +241,16 @@ function createApp() {
     if (/^https:\/\/[a-z0-9.-]+\.vercel\.app$/i.test(norm)) return true;
     return false;
   }
-  app.use(
-    cors({
-      origin(origin, callback) {
-        return callback(null, isAllowedOrigin(origin));
-      },
-      credentials: true,
-      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization", "X-Vani-Token", "X-Vani-Memory-Token"],
-    })
-  );
+  const corsOptions = {
+    origin(origin, callback) {
+      return callback(null, isAllowedOrigin(origin));
+    },
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-CSRF-Token", "X-Vani-Token", "X-Vani-Memory-Token"],
+  };
+  app.use(cors(corsOptions));
+  app.options("*", cors(corsOptions));
 
   app.use(cookieParser());
   app.use(express.json({ limit: "25mb" }));

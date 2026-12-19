@@ -45,7 +45,18 @@
     return { valid: true, email, error: "" };
   }
 
+  const SESSION_TOKEN_STORAGE_KEY = "vani_session_token_fallback";
   let sessionBearerToken = "";
+  try {
+    sessionBearerToken = String(localStorage.getItem(SESSION_TOKEN_STORAGE_KEY) || "").trim();
+  } catch {}
+  function setSessionToken(tok = "") {
+    sessionBearerToken = String(tok || "").trim();
+    try {
+      if (sessionBearerToken) localStorage.setItem(SESSION_TOKEN_STORAGE_KEY, sessionBearerToken);
+      else localStorage.removeItem(SESSION_TOKEN_STORAGE_KEY);
+    } catch {}
+  }
   let currentUser = null;
   let userConfig = null;
   let customModes = [
@@ -107,17 +118,33 @@
     if (sessionBearerToken) {
       headers.Authorization = `Bearer ${sessionBearerToken}`;
     }
+    const method = String(options.method || "GET").toUpperCase();
+    const canRetrySafeGet = method === "GET" || method === "HEAD";
     const trackSync = isTrackedPersistenceRoute(url);
     if (trackSync) {
       syncInFlightCount += 1;
       renderSyncPill("syncing");
     }
-    try {
-      const res = await fetch(apiUrl(url), Object.assign({}, options, {
+    const execFetch = () =>
+      fetch(apiUrl(url), Object.assign({}, options, {
         headers,
         credentials: "include",
       }));
+    try {
+      let res;
+      try {
+        res = await execFetch();
+      } catch (err) {
+        if (!canRetrySafeGet || options.signal?.aborted) throw err;
+        await new Promise((r) => setTimeout(r, 350));
+        res = await execFetch();
+      }
+      if (canRetrySafeGet && (res.status === 502 || res.status === 503 || res.status === 504)) {
+        await new Promise((r) => setTimeout(r, 350));
+        res = await execFetch();
+      }
       if (res.status === 401 && !String(url).startsWith("/api/auth/")) {
+        setSessionToken("");
         showGoogleLogin("Session expired. Please sign in again.");
       }
       if (trackSync) {
@@ -186,6 +213,9 @@
 
   const settingsModal = $("settingsModal");
   const quickAppsModal = $("quickAppsModal");
+  const knowAgentModal = $("knowAgentModal");
+  const btnKnowAgent = $("btnKnowAgent");
+  const themeColorMeta = $("themeColorMeta");
   const quickAppsGrid = $("quickAppsGrid");
   const btnOpenAllQuickApps = $("btnOpenAllQuickApps");
   const btnQuickAppsEdit = $("btnQuickAppsEdit");
@@ -740,7 +770,9 @@
   const unlockOnGesture = () => {
     ensureAudioUnlocked();
   };
+  document.addEventListener("touchstart", unlockOnGesture, { once: true, passive: true });
   document.addEventListener("pointerdown", unlockOnGesture, { once: true, passive: true });
+  document.addEventListener("click", unlockOnGesture, { once: true, passive: true });
   document.addEventListener("keydown", unlockOnGesture, { once: true, passive: true });
 
   function renderCaptions(words, activeIdx) {
@@ -848,6 +880,8 @@
       pausedSpeechMode = "audio";
       activeSpokenText = spokenText;
       const audio = new Audio(url);
+      audio.setAttribute("playsinline", "");
+      audio.preload = "auto";
       currentAudio = audio;
       audioUsesAnalyser = false;
       try {
@@ -1389,6 +1423,9 @@
     if (morph && themeChanged) triggerMoodWave(nextMood);
     document.documentElement.setAttribute("data-mood", currentMood);
     document.documentElement.setAttribute("data-theme", currentMood);
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute("content", currentMood === "partner" ? "#ffeaf2" : "#eaf2ff");
+    }
     window.vaniAvatar?.setExpression?.(currentMood === "partner" ? "warm" : "focused");
     setMoodVisualButton(mode);
     if (thinkingBar) {
@@ -1425,10 +1462,20 @@
   document.addEventListener("click", (e) => {
     if (!topMenuPopover.contains(e.target) && e.target !== btnTopMenu) setTopMenuOpen(false);
   });
+  btnKnowAgent?.addEventListener("click", () => {
+    setTopMenuOpen(false);
+    knowAgentModal?.classList.remove("hidden");
+  });
+  document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) backdrop.classList.add("hidden");
+    });
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (topMenuPopover && !topMenuPopover.classList.contains("hidden")) setTopMenuOpen(false);
       if (deleteAccountModal && !deleteAccountModal.classList.contains("hidden")) deleteAccountModal.classList.add("hidden");
+      else if (knowAgentModal && !knowAgentModal.classList.contains("hidden")) knowAgentModal.classList.add("hidden");
       else if (settingsModal && !settingsModal.classList.contains("hidden")) settingsModal.classList.add("hidden");
       else if (quickAppsModal && !quickAppsModal.classList.contains("hidden")) quickAppsModal.classList.add("hidden");
     }
@@ -1814,8 +1861,9 @@
       }
       deleteAccountModal?.classList.add("hidden");
       settingsModal?.classList.add("hidden");
+      knowAgentModal?.classList.add("hidden");
       stopAllResponseActivity();
-      sessionBearerToken = "";
+      setSessionToken("");
       currentUser = null;
       cachedMemories = [];
       modeChats = {};
@@ -2710,7 +2758,7 @@
         showAuthError(data.error || "Authentication failed.");
         return;
       }
-      if (data.token) sessionBearerToken = data.token;
+      if (data.token) setSessionToken(data.token);
       if (authPasswordInput) authPasswordInput.value = "";
       if (authPasswordConfirmInput) authPasswordConfirmInput.value = "";
       updatePasswordStrength("");
@@ -2811,7 +2859,7 @@
         showGoogleLogin(data.error || "Google Sign-In verification failed.");
         return;
       }
-      if (data.token) sessionBearerToken = data.token;
+      if (data.token) setSessionToken(data.token);
       applyAuthenticatedUser(data.user);
     } catch (err) {
       showGoogleLogin(`Could not reach Vani backend: ${err.message}`);
@@ -2885,7 +2933,7 @@
   btnHeaderLogout.addEventListener("click", async () => {
     setTopMenuOpen(false);
     stopAllResponseActivity();
-    sessionBearerToken = "";
+    setSessionToken("");
     currentUser = null;
     userConfig = null;
     modeChats = {};
@@ -2893,6 +2941,7 @@
     onboardingModal?.classList.add("hidden");
     settingsModal?.classList.add("hidden");
     quickAppsModal?.classList.add("hidden");
+    knowAgentModal?.classList.add("hidden");
     await authFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     showGoogleLogin("Signed out cleanly.", { isSuccess: true, defaultToSignUp: false });
   });
@@ -3062,7 +3111,7 @@
     handleWebStudyTimer,
     scrollChatToBottom,
     applySessionTokenForTest(token, user) {
-      sessionBearerToken = token;
+      setSessionToken(token);
       return applyAuthenticatedUser(user);
     },
   };
