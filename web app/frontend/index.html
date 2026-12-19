@@ -47,9 +47,9 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
                 <span>Settings</span>
               </button>
-              <button type="button" class="top-menu-item" id="btnSettings" role="menuitem" data-tip="settings" aria-label="Memory Vault">
+              <button type="button" class="top-menu-item" id="btnSettings" role="menuitem" data-tip="settings" aria-label="Memory">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
-                <span>Memory &amp; Goals</span>
+                <span>Memory</span>
               </button>
               <button type="button" class="top-menu-item" id="btnOpenGoalsMenu" role="menuitem" aria-label="Goals and Progress">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
@@ -63,6 +63,11 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
                 <span>Sign Out</span>
               </button>
+              <div class="menu-legal-links">
+                <a href="/privacy.html">Privacy Policy</a>
+                <span aria-hidden="true">·</span>
+                <a href="/terms.html">Terms</a>
+              </div>
             </div>
           </div>
         </div>
@@ -119,22 +124,10 @@
       </div>
     </main>
 
-    <!-- Right Column: Proactive Agent Suggestion + Chat History + 8-Line Input Dock -->
+    <!-- Right Column: Chat History + 8-Line Input Dock -->
     <section class="right-panel" id="chatDropZone">
       <div class="drop-overlay hidden" id="dropOverlay">
         <div class="drop-overlay-card">Drop code, PDF, or image to share with Vani</div>
-      </div>
-
-      <div class="proactive-banner hidden" id="proactiveBanner" role="status">
-        <div class="proactive-banner-head">
-          <span class="proactive-pill" id="proactiveBannerType">Daily Plan</span>
-          <strong id="proactiveBannerTitle">Personalized Plan</strong>
-        </div>
-        <p class="proactive-banner-msg" id="proactiveBannerMsg"></p>
-        <div class="proactive-banner-actions">
-          <button type="button" class="auth-btn-primary proactive-btn" id="btnProactiveAccept">Accept Plan</button>
-          <button type="button" class="auth-btn-secondary proactive-btn" id="btnProactiveDismiss">Dismiss</button>
-        </div>
       </div>
 
       <div class="chat-scroll" id="chatScroll"></div>
@@ -172,32 +165,6 @@
         <span class="thinking-text">VANI is thinking...</span>
       </div>
 
-      <div class="live-voice-dock hidden" id="micPopup" data-voice-state="calibrating">
-        <div class="live-orb-wrap">
-          <div class="live-orb" id="liveVoiceOrb"></div>
-        </div>
-        <div class="live-voice-meta">
-          <div class="live-voice-title" id="micPopupStatus">Calibrating room noise...</div>
-          <div class="live-voice-sub" id="micPopupSub">Stay silent briefly so background noise stays filtered</div>
-        </div>
-        <div class="mic-wave-bars" id="micWaveBars">
-          <span class="mic-bar"></span><span class="mic-bar"></span><span class="mic-bar"></span>
-          <span class="mic-bar"></span><span class="mic-bar"></span><span class="mic-bar"></span>
-          <span class="mic-bar"></span><span class="mic-bar"></span>
-        </div>
-        <div class="live-voice-controls">
-          <button type="button" class="icon-btn mini-btn" id="btnMicPause" data-tip="micPause" aria-label="Pause or Resume Mic">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-          </button>
-          <button type="button" class="icon-btn mini-btn accent" id="btnMicSendNow" data-tip="micSendNow" aria-label="Send Voice Clip">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
-          </button>
-          <button type="button" class="icon-btn mini-btn danger" id="btnMicCancel" data-tip="micStop" aria-label="End Live Voice">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-          </button>
-        </div>
-      </div>
-
       <div class="input-bar">
         <div class="attach-chip hidden" id="attachChip">
           <img id="attachThumb" class="attach-thumb hidden" alt="Attached image preview" />
@@ -223,10 +190,6 @@
 
             <button type="button" class="icon-btn" id="btnVoiceToggle" data-tip="voiceToggle" aria-label="Voice Output">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
-            </button>
-
-            <button type="button" class="icon-btn" id="btnHandsFree" data-tip="handsFree" aria-label="Live Voice Mode">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
             </button>
           </div>
 
@@ -315,6 +278,7 @@
           </button>
         </div>
 
+        <div id="memFeedbackMsg" class="sec-feedback hidden" role="status"></div>
         <div id="savedNotesList" class="saved-notes-list"></div>
       </div>
 
@@ -412,10 +376,31 @@
         <div class="cfg-footer-bar">
           <span class="sec-feedback" id="cfgSaveFeedback" style="margin:0;"></span>
           <div class="cfg-footer-actions">
+            <button type="button" class="btn-danger-soft" id="btnDeleteAccount">Delete Account</button>
             <button type="button" class="auth-btn-secondary proactive-btn" id="btnCfgReset">Reset Defaults</button>
             <button type="button" class="auth-btn-primary" id="btnCfgSave">Save Settings</button>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Permanent Account Deletion Confirmation Dialog -->
+  <div class="modal-backdrop hidden" id="deleteAccountModal" role="dialog" aria-modal="true" aria-labelledby="delAccTitle">
+    <div class="modal-card" style="width:min(94vw,430px);">
+      <div class="modal-header">
+        <h3 id="delAccTitle">Delete Account Permanently</h3>
+        <button type="button" class="icon-btn mini-btn" data-close="deleteAccountModal" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p style="font-size:13.5px;line-height:1.55;color:var(--text-secondary);margin:8px 0 16px;">
+        This will permanently erase your account, profile settings, stored memories, tracked goals, progress logs, and chat history. This action cannot be undone.
+      </p>
+      <div class="auth-error hidden" id="delAccErrorMsg" role="alert"></div>
+      <div class="cfg-footer-actions" style="justify-content:flex-end;">
+        <button type="button" class="auth-btn-secondary proactive-btn" id="btnCancelDeleteAccount" data-close="deleteAccountModal">Cancel</button>
+        <button type="button" class="btn-danger-solid" id="btnConfirmDeleteAccount">Yes, Delete My Account</button>
       </div>
     </div>
   </div>
@@ -524,6 +509,7 @@
             </svg>
             <span>Continue with Google</span>
           </button>
+          <p class="google-soon-note hidden" id="googleComingSoonNote">Google Sign-In coming soon — use Email below</p>
         </div>
 
         <div class="auth-or-divider" id="authGoogleDivider"><span>or</span></div>
@@ -589,6 +575,9 @@
         <button type="button" class="auth-link-btn" id="btnAlreadyHaveCode">I already have a 6-digit code</button>
         <button type="button" class="auth-link-btn" id="btnBackToAuth">Back to Sign In</button>
       </div>
+      <p class="auth-legal-footer">
+        By continuing, you agree to our <a href="/terms.html">Terms</a> &amp; <a href="/privacy.html">Privacy Policy</a>.
+      </p>
     </div>
   </div>
 
@@ -602,6 +591,6 @@
   <script src="/js/lipsync.js?v=20261219"></script>
   <script src="/js/avatar.js?v=20261219"></script>
   <script type="module" src="/js/particles.js?v=20261219"></script>
-  <script src="/js/app.js?v=20261219"></script>
+  <script src="/js/app.js?v=20261219b"></script>
 </body>
 </html>

@@ -155,28 +155,42 @@ ALTER TABLE public.proactive_suggestions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.chat_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_agent_configs ENABLE ROW LEVEL SECURITY;
 
-REVOKE ALL ON public.users, public.user_memories, public.user_goals, public.progress_logs, public.proactive_suggestions, public.chat_history, public.user_agent_configs FROM anon;
+REVOKE ALL ON public.users, public.user_memories, public.user_goals, public.progress_logs, public.proactive_suggestions, public.chat_history, public.user_agent_configs FROM anon, public;
 
 DROP POLICY IF EXISTS "service_role_all_users" ON public.users;
 CREATE POLICY "service_role_all_users" ON public.users FOR ALL TO service_role USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "users_own_profile" ON public.users;
+CREATE POLICY "users_own_profile" ON public.users FOR SELECT TO authenticated USING (auth.uid() = id);
 
 DROP POLICY IF EXISTS "service_role_all_memories" ON public.user_memories;
 CREATE POLICY "service_role_all_memories" ON public.user_memories FOR ALL TO service_role USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "users_own_memories" ON public.user_memories;
+CREATE POLICY "users_own_memories" ON public.user_memories FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "service_role_all_goals" ON public.user_goals;
 CREATE POLICY "service_role_all_goals" ON public.user_goals FOR ALL TO service_role USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "users_own_goals" ON public.user_goals;
+CREATE POLICY "users_own_goals" ON public.user_goals FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "service_role_all_logs" ON public.progress_logs;
 CREATE POLICY "service_role_all_logs" ON public.progress_logs FOR ALL TO service_role USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "users_own_logs" ON public.progress_logs;
+CREATE POLICY "users_own_logs" ON public.progress_logs FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "service_role_all_suggestions" ON public.proactive_suggestions;
 CREATE POLICY "service_role_all_suggestions" ON public.proactive_suggestions FOR ALL TO service_role USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "users_own_suggestions" ON public.proactive_suggestions;
+CREATE POLICY "users_own_suggestions" ON public.proactive_suggestions FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "service_role_all_chats" ON public.chat_history;
 CREATE POLICY "service_role_all_chats" ON public.chat_history FOR ALL TO service_role USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "users_own_chats" ON public.chat_history;
+CREATE POLICY "users_own_chats" ON public.chat_history FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 DROP POLICY IF EXISTS "service_role_all_user_configs" ON public.user_agent_configs;
 CREATE POLICY "service_role_all_user_configs" ON public.user_agent_configs FOR ALL TO service_role USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "users_own_configs" ON public.user_agent_configs;
+CREATE POLICY "users_own_configs" ON public.user_agent_configs FOR ALL TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 
 -- Refresh PostgREST schema cache immediately
 NOTIFY pgrst, 'reload schema';

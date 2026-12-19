@@ -143,6 +143,34 @@ function requireAuth(req, res, next) {
   return next();
 }
 
+function requireAdmin(req, res, next) {
+  const adminKey = String(process.env.ADMIN_API_KEY || "").trim();
+  const providedKey = String(req.headers?.["x-admin-key"] || "").trim();
+  if (adminKey && providedKey) {
+    try {
+      const a = Buffer.from(adminKey);
+      const b = Buffer.from(providedKey);
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+        return next();
+      }
+    } catch {}
+  }
+
+  const userEmail = String(req.user?.email || "").trim().toLowerCase();
+  const allowedAdmins = String(process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  if (userEmail && allowedAdmins.includes(userEmail)) {
+    return next();
+  }
+
+  return res.status(403).json({
+    ok: false,
+    error: "Forbidden: administrator privileges required.",
+  });
+}
+
 function hashPassword(password) {
   const pwd = String(password || "");
   if (pwd.length < 6) {
@@ -216,4 +244,5 @@ module.exports = {
   extractSessionTokenFromRequest,
   getSessionCookieOptions,
   requireAuth,
+  requireAdmin,
 };

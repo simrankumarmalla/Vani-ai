@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" data-mood="study" data-theme="study">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>404 — Page Not Found | VANI</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <style>
+    body { overflow: auto; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .static-glass-card {
+      width: min(100%, 480px);
+      background: var(--lg-card-fill, rgba(255, 255, 255, 0.76));
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid var(--glass-rim, rgba(255, 255, 255, 0.85));
+      border-radius: 26px;
+      padding: 32px 28px;
+      text-align: center;
+      box-shadow: var(--lg-shadow-card, 0 18px 40px -12px rgba(15, 23, 42, 0.14));
+      color: var(--text-primary, #0f172a);
+    }
+    .static-code { font-size: 56px; font-weight: 800; color: var(--accent, #2563eb); line-height: 1; margin-bottom: 10px; }
+    .static-title { font-size: 22px; font-weight: 700; margin: 0 0 10px; }
+    .static-desc { font-size: 14px; color: var(--text-secondary, #334155); line-height: 1.55; margin: 0 0 22px; }
+    .static-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+    .static-links { margin-top: 18px; display: flex; justify-content: center; gap: 16px; font-size: 12.5px; }
+    .static-links a { color: var(--text-muted, #475569); text-decoration: none; }
+    .static-links a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main class="static-glass-card" role="main">
+    <div class="static-code" aria-hidden="true">404</div>
+    <h1 class="static-title">Page Not Found</h1>
+    <p class="static-desc">
+      The link you visited does not exist or may have moved. Head back to your Vani personal assistant workspace to continue.
+    </p>
+    <a href="/" class="auth-btn-primary static-cta">Return to Vani</a>
+    <nav class="static-links" aria-label="Legal navigation">
+      <a href="/privacy.html">Privacy Policy</a>
+      <a href="/terms.html">Terms &amp; Conditions</a>
+    </nav>
+  </main>
+</body>
+</html>

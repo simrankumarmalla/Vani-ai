@@ -50,11 +50,13 @@ web app/
 
 ---
 
-## Step 1: Supabase Database Setup
+## Step 1: Supabase Database, Row-Level Security (RLS) & Backups
 
 1. Open your Supabase project -> **SQL Editor**.
 2. Paste and execute [`backend/supabase_schema.sql`](./backend/supabase_schema.sql).
+   - This enables **Row-Level Security (`ENABLE ROW LEVEL SECURITY`)** on every user table (`users`, `user_memories`, `user_goals`, `progress_logs`, `proactive_suggestions`, `chat_history`, `user_agent_configs`), revokes `anon`/`public` table grants, and creates per-user `auth.uid()` isolation policies alongside backend `service_role` access.
 3. Copy your **Project URL** (`SUPABASE_URL`) and **Service Role Key** (`SUPABASE_SERVICE_KEY` — backend only, never exposed to Vercel/frontend).
+4. **Database Backups:** Enable **Daily Backups / Point-in-Time Recovery (PITR)** in **Supabase Dashboard → Database → Backups**, or run periodic logical exports (`pg_dump` / CSV exports) before schema migrations. Users can also delete their own account and all associated rows anytime via **⋮ → Settings → Delete Account** (`DELETE /api/account`).
 
 ---
 

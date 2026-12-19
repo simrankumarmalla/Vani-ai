@@ -229,6 +229,7 @@ class CloudMemoryStore {
     this._memChats = new Map();        // userId -> array
     this._memConfigs = new Map();      // userId -> config object
     this._memResetOtps = new Map();    // email -> { codeHash, expiresAt } fallback
+    this._dailyUsage = new Map();      // `${userId}:${YYYY-MM-DD}` -> { chatCount, ttsChars }
   }
 
   get isConnected() {
@@ -636,6 +637,73 @@ class CloudMemoryStore {
     userRow.reset_code_expires_at = null;
     userRow.updated_at = new Date().toISOString();
     return this._toPublicUser(userRow);
+  }
+
+  checkAndIncrementDailyUsage(userId, kind = "chat", amount = 1) {
+    const uid = String(userId || "").trim();
+    if (!uid) return { allowed: true, used: 0, cap: Infinity };
+    const dayKey = new Date().toISOString().slice(0, 10);
+    const key = `${uid}:${dayKey}`;
+    const entry = this._dailyUsage.get(key) || { chatCount: 0, ttsChars: 0 };
+
+    if (kind === "tts") {
+      const cap = Math.max(1, parseInt(process.env.DAILY_TTS_CHAR_CAP || "40000", 10) || 40000);
+      const next = entry.ttsChars + Math.max(0, Number(amount) || 0);
+      if (next > cap) {
+        return { allowed: false, used: entry.ttsChars, cap, remaining: Math.max(0, cap - entry.ttsChars) };
+      }
+      entry.ttsChars = next;
+      this._dailyUsage.set(key, entry);
+      return { allowed: true, used: next, cap, remaining: Math.max(0, cap - next) };
+    }
+
+    const cap = Math.max(
+      1,
+      parseInt(process.env.DAILY_CHAT_CAP || process.env.VANI_DAILY_REQUEST_CAP || "200", 10) || 200
+    );
+    const next = entry.chatCount + Math.max(1, Number(amount) || 1);
+    if (next > cap) {
+      return { allowed: false, used: entry.chatCount, cap, remaining: 0 };
+    }
+    entry.chatCount = next;
+    this._dailyUsage.set(key, entry);
+    return { allowed: true, used: next, cap, remaining: Math.max(0, cap - next) };
+  }
+
+  async deleteUserAccount(userId) {
+    const uid = String(userId || "").trim();
+    if (!uid) throw new Error("Valid user_id required.");
+
+    if (this._connected) {
+      const childTables = [
+        "progress_logs",
+        "user_memories",
+        "user_goals",
+        "proactive_suggestions",
+        "chat_history",
+        "user_agent_configs",
+      ];
+      for (const table of childTables) {
+        await this._rest(table, `user_id=eq.${encodeURIComponent(uid)}`, { method: "DELETE" }).catch(() => {});
+      }
+      await this._rest("users", `id=eq.${encodeURIComponent(uid)}`, { method: "DELETE" });
+    }
+
+    const existingUser = this._memUsers.get(uid);
+    if (existingUser?.email) {
+      this._memResetOtps.delete(String(existingUser.email).toLowerCase());
+    }
+    this._memUsers.delete(uid);
+    this._memMemories.delete(uid);
+    this._memGoals.delete(uid);
+    this._memLogs.delete(uid);
+    this._memSuggestions.delete(uid);
+    this._memChats.delete(uid);
+    this._memConfigs.delete(uid);
+    for (const key of Array.from(this._dailyUsage.keys())) {
+      if (key.startsWith(`${uid}:`)) this._dailyUsage.delete(key);
+    }
+    return { deleted: true, userId: uid };
   }
 
   // -------------------------------------------------------------------------
@@ -1059,7 +1127,7 @@ class CloudMemoryStore {
         message: msg.trim(),
         suggestion_type: "daily_plan",
       });
-    } else if (memories.length > 0) {
+    } else if (memories.length > 0 && force) {
       const mem = memories[0];
       await this.createProactiveSuggestion(uid, {
         title: `${timeLabel} Personal Check-in`,
@@ -1067,11 +1135,8 @@ class CloudMemoryStore {
         suggestion_type: "reminder",
       });
     } else {
-      await this.createProactiveSuggestion(uid, {
-        title: `${timeLabel} Starter Plan`,
-        message: "Add one Study, Career, Fitness, or Productivity goal in Goals & Progress so I can build an adaptive daily roadmap for you.",
-        suggestion_type: "daily_plan",
-      });
+      // Do not auto-inject generic "Morning Starter Plan" cards when no goals exist
+      return existing;
     }
 
     return this.listProactiveSuggestions(uid);

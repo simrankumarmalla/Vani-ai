@@ -121,7 +121,63 @@ async function sendPasswordResetOtpEmail(email, code) {
   return { delivered: false, channel: "console" };
 }
 
+function attachmentValidationError(msg) {
+  const err = new Error(msg);
+  err.status = 400;
+  return err;
+}
+
+function validateAttachmentPayload(attachment) {
+  if (!attachment) return null;
+  if (typeof attachment !== "object" || Array.isArray(attachment)) {
+    throw attachmentValidationError("Invalid attachment payload.");
+  }
+  const name = String(attachment.name || "attachment").trim().slice(0, 120);
+  const mime = String(attachment.mime || attachment.mimeType || "").trim().toLowerCase();
+  const dataBase64 = String(attachment.dataBase64 || "").trim();
+  if (!dataBase64) throw attachmentValidationError("Attachment payload is empty.");
+
+  if (/\.(svg|html?|js|mjs|cjs|exe|bat|cmd|ps1|sh)$/i.test(name) || mime.includes("svg") || mime.includes("html") || mime.includes("javascript")) {
+    throw attachmentValidationError("Executable or SVG script files are not allowed.");
+  }
+
+  const cleanB64 = dataBase64.includes(",") ? dataBase64.split(",").pop() : dataBase64;
+  const approxBytes = Math.floor((cleanB64.length * 3) / 4);
+  if (approxBytes > 5 * 1024 * 1024) {
+    throw attachmentValidationError("Attachment exceeds the 5 MB size limit.");
+  }
+
+  const buf = Buffer.from(cleanB64.slice(0, 64), "base64");
+  const headText = buf.toString("utf8").trimStart().toLowerCase();
+  if (headText.startsWith("<svg") || headText.startsWith("<!doctype html") || headText.startsWith("<html") || headText.startsWith("<script")) {
+    throw attachmentValidationError("HTML or SVG script payloads are not allowed.");
+  }
+
+  if (mime.startsWith("image/")) {
+    const allowedImgMimes = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp"]);
+    if (!allowedImgMimes.has(mime)) {
+      throw attachmentValidationError("Only PNG, JPEG, and WEBP image uploads are allowed.");
+    }
+    const isPng = buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+    const isJpeg = buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    const isWebp = buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP";
+    if (!isPng && !isJpeg && !isWebp) {
+      throw attachmentValidationError("Uploaded file content does not match a valid PNG, JPEG, or WEBP image.");
+    }
+  }
+  return { name, mime, dataBase64: cleanB64 };
+}
+
 function createApp() {
+  if (process.env.NODE_ENV === "production") {
+    const missing = ["SESSION_SECRET", "SUPABASE_URL", "SUPABASE_SERVICE_KEY"].filter(
+      (k) => !String(process.env[k] || "").trim()
+    );
+    if (missing.length > 0) {
+      console.warn(`[Vani Security Warning] Missing recommended production env vars: ${missing.join(", ")}`);
+    }
+  }
+
   const app = express();
   app.set("trust proxy", 1);
 
@@ -169,10 +225,20 @@ function createApp() {
   app.use(express.json({ limit: "15mb" }));
 
   app.use((req, res, next) => {
+    // Block exposed dotfiles, local secrets, or schema/backup files
+    if (/^\/(\.(?!well-known)|.*auth\.json|.*\.sql$|package(-lock)?\.json$)/i.test(req.path)) {
+      return res.status(404).end();
+    }
     if (req.path.startsWith("/api/")) {
       res.setHeader("Cache-Control", "no-store");
+      if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method)) {
+        const origin = String(req.headers.origin || "").trim();
+        if (origin && !isAllowedOrigin(origin)) {
+          return res.status(403).json({ ok: false, error: "Forbidden: cross-site request origin blocked." });
+        }
+      }
     }
-    next();
+    return next();
   });
 
   const authLimiter = rateLimit({
@@ -192,6 +258,9 @@ function createApp() {
   // -------------------------------------------------------------------------
   // Public Health, Lightweight Ping & Google OAuth 2.0 Endpoints
   // -------------------------------------------------------------------------
+  const recentClientErrors = [];
+  const analyticsCounters = { page_view: 0, mode_switch: 0, tts_play: 0 };
+
   app.get("/api/ping", (req, res) => {
     res.set("Cache-Control", "no-store");
     res.json({ ok: true, ts: Date.now() });
@@ -206,6 +275,36 @@ function createApp() {
       voiceConfigured: voice.hasValidElevenLabsConfig(),
       voiceEngine: voice.getActiveVoiceEngine(),
       voiceLastError: voice.getLastErrorSummary(),
+    });
+  });
+
+  app.post("/api/health/client-error", chatLimiter, (req, res) => {
+    const name = redactSecrets(String(req.body?.name || "Error").trim().slice(0, 60));
+    const message = redactSecrets(String(req.body?.message || "Unknown client error").trim().slice(0, 220));
+    const source = redactSecrets(String(req.body?.source || "").trim().slice(0, 120));
+    const entry = { ts: new Date().toISOString(), name, message, source };
+    recentClientErrors.unshift(entry);
+    if (recentClientErrors.length > 50) recentClientErrors.length = 50;
+    console.warn("[Client Error Telemetry]", JSON.stringify(entry));
+    return res.status(202).json({ ok: true });
+  });
+
+  app.post("/api/analytics/event", chatLimiter, (req, res) => {
+    const event = String(req.body?.event || "").trim();
+    if (!Object.prototype.hasOwnProperty.call(analyticsCounters, event)) {
+      return res.status(400).json({ ok: false, error: "Unsupported analytics event." });
+    }
+    analyticsCounters[event] += 1;
+    return res.status(202).json({ ok: true });
+  });
+
+  app.get("/api/admin/metrics", auth.requireAuth, auth.requireAdmin, (req, res) => {
+    res.json({
+      ok: true,
+      uptimeSec: Math.round(process.uptime()),
+      cloudMemory: memory.isConnected ? "supabase" : "in-memory-fallback",
+      analytics: { ...analyticsCounters },
+      recentClientErrorCount: recentClientErrors.length,
     });
   });
 
@@ -229,9 +328,11 @@ function createApp() {
   }
 
   app.get("/api/auth/config", (req, res) => {
+    const clientId = auth.getGoogleClientId();
     res.json({
       ok: true,
-      googleClientId: auth.getGoogleClientId(),
+      googleClientId: clientId || null,
+      googleEnabled: Boolean(clientId),
       emailAuthEnabled: true,
     });
   });
@@ -393,6 +494,20 @@ function createApp() {
     return res.json({ ok: true });
   });
 
+  app.delete("/api/account", auth.requireAuth, async (req, res) => {
+    try {
+      await memory.deleteUserAccount(req.user.id);
+      res.clearCookie(auth.SESSION_COOKIE_NAME, {
+        ...auth.getSessionCookieOptions(req),
+        maxAge: 0,
+      });
+      return res.json({ ok: true, message: "Your account and personal data have been permanently deleted." });
+    } catch (err) {
+      console.error("[Account Delete Error]", redactSecrets(err?.message || err));
+      return res.status(500).json({ ok: false, error: "Could not delete account right now. Please try again." });
+    }
+  });
+
   // -------------------------------------------------------------------------
   // Authenticated Per-User Agent Config (Onboarding, Tone, Modes, Quick Apps)
   // -------------------------------------------------------------------------
@@ -468,15 +583,28 @@ function createApp() {
     try {
       const userText = String(req.body?.text || "").trim();
       const requestedMode = String(req.body?.modeId || req.body?.mood || "study").trim();
-      const attachment = req.body?.attachment || null;
+      const attachment = validateAttachmentPayload(req.body?.attachment || null);
       const shouldSpeak = req.body?.speak !== false;
       if (!userText && !attachment) {
         return res.status(400).json({ ok: false, error: "Empty message" });
       }
+      const chatUsage = memory.checkAndIncrementDailyUsage(req.user.id, "chat", 1);
+      if (!chatUsage.allowed) {
+        return res.status(429).json({
+          ok: false,
+          capReached: true,
+          error: `Daily chat limit (${chatUsage.cap}) reached for today. Your memories are safe—please check back tomorrow.`,
+        });
+      }
       const prompt = userText || `Please inspect attached file: ${attachment?.name || "file"}`;
       const result = await brain.askForUser(req.user, prompt, requestedMode, attachment);
       const themeMood = result.themeMood || (requestedMode === "partner" ? "partner" : "study");
-      const vData = await synthesizeFirstSentence(result.ttsText, shouldSpeak, themeMood);
+      const ttsUsage = shouldSpeak && result.ttsText
+        ? memory.checkAndIncrementDailyUsage(req.user.id, "tts", result.ttsText.length)
+        : { allowed: false };
+      const vData = ttsUsage.allowed
+        ? await synthesizeFirstSentence(result.ttsText, shouldSpeak, themeMood)
+        : { audioBase64: null, audioMime: null, audioFallback: shouldSpeak, engine: voice.FALLBACK_VOICE_ENGINE, remainingSentences: [], remainingSentenceTones: [] };
       return res.json({
         ok: true,
         reply: result.reply,
@@ -494,7 +622,7 @@ function createApp() {
         activeMode: result.activeMode || null,
       });
     } catch (err) {
-      return res.status(500).json({ ok: false, error: redactSecrets(err.message || "Chat error") });
+      return res.status(err?.status || 500).json({ ok: false, error: redactSecrets(err.message || "Chat error") });
     }
   });
 
@@ -546,6 +674,16 @@ function createApp() {
     try {
       const text = String(req.body?.text || "").trim();
       if (!text) return res.status(204).end();
+      const ttsUsage = memory.checkAndIncrementDailyUsage(req.user.id, "tts", text.length);
+      if (!ttsUsage.allowed) {
+        return res.json({
+          ok: true,
+          fallback: true,
+          capReached: true,
+          text,
+          engine: voice.FALLBACK_VOICE_ENGINE,
+        });
+      }
       const tts = await voice.synthesizeSpeech(text, {
         tone: String(req.body?.tone || "").trim(),
         mood: String(req.body?.mood || "partner").trim(),
@@ -734,11 +872,25 @@ function createApp() {
   const localFrontendDir = path.resolve(BACKEND_DIR, "..", "frontend");
   if (fs.existsSync(localFrontendDir)) {
     app.use(express.static(localFrontendDir, { dotfiles: "deny" }));
+    app.get("/privacy", (req, res) => res.sendFile(path.join(localFrontendDir, "privacy.html")));
+    app.get("/terms", (req, res) => res.sendFile(path.join(localFrontendDir, "terms.html")));
+    app.get(["/", "/index.html"], (req, res) => res.sendFile(path.join(localFrontendDir, "index.html")));
     app.get("*", (req, res, next) => {
       if (req.path.startsWith("/api/")) return next();
-      return res.sendFile(path.join(localFrontendDir, "index.html"));
+      const page404 = path.join(localFrontendDir, "404.html");
+      if (fs.existsSync(page404)) return res.status(404).sendFile(page404);
+      return res.status(404).send("Not Found");
     });
   }
+
+  app.use((err, req, res, _next) => {
+    const isProd = process.env.NODE_ENV === "production";
+    console.error("[Server Error]", redactSecrets(err?.message || err));
+    res.status(err?.status || 500).json({
+      ok: false,
+      error: isProd ? "An unexpected server error occurred." : redactSecrets(err?.message || "Server error"),
+    });
+  });
 
   return app;
 }

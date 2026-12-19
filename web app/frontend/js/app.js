@@ -127,7 +127,6 @@
   const btnSend = $("btnSend");
   const btnUpload = $("btnUpload");
   const btnVoiceToggle = $("btnVoiceToggle");
-  const btnHandsFree = $("btnHandsFree");
   const filePicker = $("filePicker");
   const attachChip = $("attachChip");
   const attachThumb = $("attachThumb");
@@ -141,12 +140,12 @@
   const btnStopSpeaking = $("btnStopSpeaking");
   const threeHeartBgEl = $("threeHeartBg");
 
-  const proactiveBanner = $("proactiveBanner");
-  const proactiveBannerType = $("proactiveBannerType");
-  const proactiveBannerTitle = $("proactiveBannerTitle");
-  const proactiveBannerMsg = $("proactiveBannerMsg");
-  const btnProactiveAccept = $("btnProactiveAccept");
-  const btnProactiveDismiss = $("btnProactiveDismiss");
+  const memFeedbackMsg = $("memFeedbackMsg");
+  const btnDeleteAccount = $("btnDeleteAccount");
+  const deleteAccountModal = $("deleteAccountModal");
+  const btnConfirmDeleteAccount = $("btnConfirmDeleteAccount");
+  const delAccErrorMsg = $("delAccErrorMsg");
+  const googleComingSoonNote = $("googleComingSoonNote");
 
   const settingsModal = $("settingsModal");
   const quickAppsModal = $("quickAppsModal");
@@ -265,14 +264,6 @@
   const btnAlreadyHaveCode = $("btnAlreadyHaveCode");
   const btnBackToAuth = $("btnBackToAuth");
 
-  const micPopup = $("micPopup");
-  const micPopupStatus = $("micPopupStatus");
-  const micPopupSub = $("micPopupSub");
-  const micWaveBars = $("micWaveBars");
-  const btnMicPause = $("btnMicPause");
-  const btnMicSendNow = $("btnMicSendNow");
-  const btnMicCancel = $("btnMicCancel");
-
   let attachedFile = null;
   let thinkingCount = 0;
   let isSpeakingState = false;
@@ -299,9 +290,46 @@
   let activeSpokenText = "";
   let activeSpeechWordPtr = 0;
   let activeSpeechPlaybackPlan = null;
-  let activeProactiveSuggestion = null;
   let cachedMemories = [];
   let editingMemoryId = null;
+
+  let clientErrorReportsSent = 0;
+  function reportClientError(name = "Error", message = "", source = "") {
+    if (clientErrorReportsSent >= 8) return;
+    clientErrorReportsSent += 1;
+    try {
+      fetch(apiUrl("/api/health/client-error"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: String(name || "Error").slice(0, 60),
+          message: String(message || "Runtime error").slice(0, 220),
+          source: String(source || "").slice(0, 120),
+        }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch {}
+  }
+
+  function trackAnalyticsEvent(eventName) {
+    if (!["page_view", "mode_switch", "tts_play"].includes(eventName)) return;
+    try {
+      fetch(apiUrl("/api/analytics/event"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event: eventName }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch {}
+  }
+
+  window.addEventListener("error", (ev) => {
+    reportClientError(ev?.error?.name || "WindowError", ev?.message || "Uncaught error", ev?.filename || "");
+  });
+  window.addEventListener("unhandledrejection", (ev) => {
+    const reason = ev?.reason;
+    reportClientError(reason?.name || "UnhandledRejection", reason?.message || String(reason || "Promise rejected"), "promise");
+  });
 
   function getActiveMode() {
     return customModes[activeModeIndex] || customModes[0] || {
@@ -378,6 +406,35 @@
     }
   }
 
+  function updateLiveTranscriptUi(audioLevel = 0) {
+    if (!dualAudioViz || !vizStateLabel) return;
+    let state = "idle";
+    if (isSpeechPaused && (currentAudio || isVoicePlaybackActive)) {
+      state = "paused";
+      vizStateLabel.textContent = "Paused";
+    } else if (isSpeakingState) {
+      state = "speaking";
+      vizStateLabel.textContent = "Speaking...";
+    } else {
+      state = "idle";
+      vizStateLabel.textContent = "Ready for voice or text";
+    }
+    dualAudioViz.dataset.state = state;
+    if (dualVizBars) {
+      const bars = dualVizBars.querySelectorAll(".viz-bar");
+      const now = performance.now();
+      bars.forEach((bar, i) => {
+        if (state === "speaking") {
+          const wave = 0.45 + 0.55 * Math.sin(now * 0.015 + i * 0.85);
+          const lvl = Math.max(0.18, Number(audioLevel) || 0.35);
+          bar.style.height = `${Math.max(5, Math.min(22, Math.round(5 + lvl * 17 * wave)))}px`;
+        } else {
+          bar.style.height = "5px";
+        }
+      });
+    }
+  }
+
   function setSpeakingActiveState(active) {
     isSpeakingState = Boolean(active);
     window.vaniAvatar?.setSpeaking(isSpeakingState);
@@ -387,6 +444,7 @@
     }
     syncComposerState();
     updateVoicePill();
+    updateLiveTranscriptUi(window.vaniAudioLevel || 0);
   }
 
   function pushThinking(delta) {
@@ -398,7 +456,7 @@
     window.vaniAvatar?.setThinking(show);
     syncComposerState();
     scrollChatToBottom(false);
-    setVaniStatus(show ? "Thinking..." : (handsFreeActive ? "Listening" : "Online"));
+    setVaniStatus(show ? "Thinking..." : "Online");
   }
 
   let modeChats = {};
@@ -708,6 +766,7 @@
     if (threeHeartBgEl && isSpeakingState) {
       threeHeartBgEl.style.setProperty("--heart-audio-pulse", ((window.vaniAudioLevel || 0) * 0.055).toFixed(4));
     }
+    updateLiveTranscriptUi(window.vaniAudioLevel || 0);
     if (currentAudio.duration > 0 && activeCaptionWords.length > 0) {
       const prog = Math.min(1, currentAudio.currentTime / currentAudio.duration);
       const idx = Math.min(activeCaptionWords.length - 1, Math.floor(prog * activeCaptionWords.length));
@@ -756,6 +815,7 @@
       };
       audio.onplay = () => {
         if (currentAudio !== audio || expectedEpoch !== speechEpoch) return;
+        trackAnalyticsEvent("tts_play");
         setVaniStatus("Speaking");
         window.VaniLipSync?.startUtterance(activeSpokenText);
         setSpeakingActiveState(true);
@@ -810,6 +870,7 @@
       let wordPtr = 0;
       const startSimLoop = () => {
         if (expectedEpoch !== speechEpoch || !speechSimActive) return;
+        trackAnalyticsEvent("tts_play");
         setVaniStatus("Speaking");
         window.VaniLipSync?.startUtterance(clean);
         setSpeakingActiveState(true);
@@ -824,6 +885,7 @@
             if (threeHeartBgEl && isSpeakingState) {
               threeHeartBgEl.style.setProperty("--heart-audio-pulse", (window.vaniAudioLevel * 0.055).toFixed(4));
             }
+            updateLiveTranscriptUi(window.vaniAudioLevel || sim);
           }
           speechSimRaf = requestAnimationFrame(pumpSim);
         };
@@ -997,6 +1059,10 @@
       if (myEpoch !== responseEpoch) return;
       const reply = data.reply || "I am right here with you!";
       const actions = Array.isArray(data.actions) ? data.actions : [];
+      if (!res.ok) {
+        addChatBubble(getAgentName(), data.error || "Could not process message right now.", true, turnModeId);
+        return;
+      }
       addChatBubble(getAgentName(), reply, true, turnModeId, { actions });
       if (actions.length) executeBrowserActions(actions);
       if (data.timer) handleWebStudyTimer(data.timer);
@@ -1010,7 +1076,6 @@
           data.remainingSentenceTones || []
         );
       }
-      refreshProactiveSuggestions();
     } catch (err) {
       pushThinking(-1);
       if (err?.name !== "AbortError") {
@@ -1118,415 +1183,7 @@
       setSpeakingActiveState(true);
     }
     updateVoicePill();
-  });
-
-  // Hands-free mic (Full VAD + MediaRecorder + /api/voice-chat + SpeechRecognition + Barge-In)
-  let handsFreeActive = false;
-  let micPausedByUser = false;
-  let micStream = null;
-  let micAnalyser = null;
-  let micTimeData = null;
-  let micFreqData = null;
-  let mediaRecorder = null;
-  let recordedChunks = [];
-  let vadRafId = null;
-  let isProcessingVoiceTurn = false;
-  let voiceTurnSeq = 0;
-  let activeVoiceAbort = null;
-  let ambientFloor = 0.016;
-  let calibratingUntil = 0;
-  let calibrationSamples = [];
-  let speechDetected = false;
-  let speechStartedAt = 0;
-  let silenceStartedAt = 0;
-  let peakUtteranceRms = 0;
-  let consecutiveBargeFrames = 0;
-  let interimSpeechText = "";
-  let recognitionRef = null;
-  let recognitionRestartTimer = null;
-  let recognitionRetryMs = 300;
-
-  function analyzeTranscriptTurnCompletion(rawInterim = "", { speechDurationMs = 0 } = {}) {
-    const clean = String(rawInterim || "").trim();
-    const rx = /(?:\b(?:um+|uh+|hmm+|like|so|and|but|or|because|matlab|toh)\s*(?:\.\.\.|,)?|[,\-—]|\.\.\.)$/i;
-    if (clean && rx.test(clean)) return { isMidThought: true, silenceHoldMs: 1450 };
-    if (clean && (/[.?!]$/.test(clean) || clean.split(/\s+/).length >= 3)) return { isMidThought: false, silenceHoldMs: 420 };
-    if (speechDurationMs > 0 && speechDurationMs < 650) return { isMidThought: true, silenceHoldMs: 1250 };
-    return { isMidThought: false, silenceHoldMs: 440 };
-  }
-
-  function getMicVocalBandEnergy() {
-    if (!micAnalyser || !micFreqData || !audioCtx) return 0;
-    micAnalyser.getByteFrequencyData(micFreqData);
-    const binHz = audioCtx.sampleRate / micAnalyser.fftSize;
-    const minBin = Math.max(1, Math.floor(250 / binHz));
-    const maxBin = Math.min(micFreqData.length - 1, Math.ceil(3500 / binHz));
-    let sum = 0;
-    let count = 0;
-    for (let i = minBin; i <= maxBin; i++) {
-      sum += micFreqData[i];
-      count += 1;
-    }
-    return count ? sum / (count * 255) : 0;
-  }
-
-  function blobToBase64(blob) {
-    return new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(String(r.result || "").split(",")[1] || "");
-      r.onerror = reject;
-      r.readAsDataURL(blob);
-    });
-  }
-
-  function startWebSpeechRecognizer() {
-    if (!handsFreeActive || micPausedByUser || recognitionRef) return;
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return;
-    try {
-      const rec = new SR();
-      rec.continuous = true;
-      rec.interimResults = true;
-      rec.lang = "en-IN";
-      recognitionRef = rec;
-      rec.onstart = () => { recognitionRetryMs = 300; };
-      rec.onresult = (ev) => {
-        recognitionRetryMs = 300;
-        const last = ev?.results?.[ev.results.length - 1];
-        const txt = last?.[0]?.transcript || "";
-        if (txt.trim()) interimSpeechText = txt.trim();
-      };
-      rec.onerror = (ev) => {
-        const c = String(ev?.error || "").toLowerCase();
-        if (c === "not-allowed" || c === "service-not-allowed") return;
-        recognitionRetryMs = Math.min(800, Math.max(300, Math.round(recognitionRetryMs * 1.6)));
-      };
-      rec.onend = () => {
-        if (handsFreeActive && !micPausedByUser && recognitionRef === rec) {
-          recognitionRestartTimer = setTimeout(() => {
-            recognitionRestartTimer = null;
-            if (handsFreeActive && !micPausedByUser && recognitionRef === rec) {
-              try { rec.start(); } catch {}
-            }
-          }, recognitionRetryMs);
-        }
-      };
-      rec.start();
-    } catch {}
-  }
-
-  function stopWebSpeechRecognizer() {
-    if (recognitionRestartTimer) {
-      clearTimeout(recognitionRestartTimer);
-      recognitionRestartTimer = null;
-    }
-    if (recognitionRef) {
-      const old = recognitionRef;
-      recognitionRef = null;
-      try { old.onend = null; old.stop(); } catch {}
-    }
-  }
-
-  function triggerVoiceBargeIn() {
-    const hadAudio = isVoicePlaybackActive || Boolean(currentAudio);
-    if (hadAudio) {
-      const activeMode = getActiveMode();
-      authFetch("/api/voice-interrupt", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spokenPrefix: activeSpokenText, modeId: activeMode.id, mood: currentMood }),
-      }).catch(() => {});
-    }
-    speechEpoch += 1;
-    stopSpeaking();
-    if (handsFreeActive && !micPausedByUser && !isProcessingVoiceTurn) {
-      micPopupStatus.textContent = "Listening to you...";
-      startUtteranceRecorder({ alreadySpeaking: true });
-    }
-  }
-
-  async function processRecordedUtterance(blob, forceSend = false) {
-    const minBytes = forceSend ? 400 : 2500;
-    if (!handsFreeActive || !blob || blob.size < minBytes) {
-      if (handsFreeActive && !currentAudio) startUtteranceRecorder();
-      return;
-    }
-    if (activeVoiceAbort) {
-      try { activeVoiceAbort.abort(); } catch {}
-    }
-    const mySeq = ++voiceTurnSeq;
-    const ctrl = new AbortController();
-    activeVoiceAbort = ctrl;
-    isProcessingVoiceTurn = true;
-    const active = getActiveMode();
-    const turnModeId = active.id;
-    const turnMood = currentMood;
-    const myEpoch = responseEpoch;
-    interimSpeechText = "";
-    micPopupStatus.textContent = "Processing voice...";
-    pushThinking(1);
-
-    try {
-      const b64 = await blobToBase64(blob);
-      if (mySeq !== voiceTurnSeq || ctrl.signal.aborted) return;
-      const timer = setTimeout(() => { try { ctrl.abort(); } catch {} }, 32000);
-      let res;
-      try {
-        res = await authFetch("/api/voice-chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            audioBase64: b64,
-            mimeType: blob.type || "audio/webm",
-            mood: turnMood,
-            modeId: turnModeId,
-            speak: !isMuted,
-          }),
-          signal: ctrl.signal,
-        });
-      } finally {
-        clearTimeout(timer);
-      }
-      const data = await res.json();
-      pushThinking(-1);
-      if (myEpoch !== responseEpoch || mySeq !== voiceTurnSeq) return;
-      if (data.silence || data.timedOut) {
-        micPopupStatus.textContent = "Listening";
-        return;
-      }
-      if (data.heard) {
-        addChatBubble(getUserDisplayName(), data.heard, false, turnModeId);
-      }
-      const reply = data.reply || "I am right here with you!";
-      const actions = Array.isArray(data.actions) ? data.actions : [];
-      addChatBubble(getAgentName(), reply, true, turnModeId, { actions });
-      if (actions.length) executeBrowserActions(actions);
-      if (data.timer) handleWebStudyTimer(data.timer);
-      if (!isMuted && (data.audioBase64 || data.audioFallback || reply)) {
-        micPopupStatus.textContent = `${getAgentName()} is speaking...`;
-        await playVoiceReply(
-          reply,
-          data.audioBase64 || null,
-          data.audioMime || "audio/mpeg",
-          data.audioFallback === true,
-          data.remainingSentences || [],
-          data.remainingSentenceTones || []
-        );
-      }
-      refreshProactiveSuggestions();
-    } catch {
-      pushThinking(-1);
-      micPopupStatus.textContent = "Listening";
-    } finally {
-      if (mySeq === voiceTurnSeq) {
-        if (activeVoiceAbort === ctrl) activeVoiceAbort = null;
-        isProcessingVoiceTurn = false;
-      }
-      if (handsFreeActive && !micPausedByUser && mySeq === voiceTurnSeq && !currentAudio) {
-        micPopupStatus.textContent = "Listening";
-        startUtteranceRecorder();
-      }
-    }
-  }
-
-  function startUtteranceRecorder({ alreadySpeaking = false } = {}) {
-    if (!handsFreeActive || micPausedByUser || !micStream || isProcessingVoiceTurn || currentAudio) return;
-    if (mediaRecorder && mediaRecorder.state === "recording") {
-      try { mediaRecorder.stop(); } catch {}
-    }
-    const chosenMime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((m) => MediaRecorder.isTypeSupported(m)) || "";
-    recordedChunks = [];
-    speechDetected = Boolean(alreadySpeaking);
-    let onsetMs = alreadySpeaking ? 220 : 0;
-    let totalSpeechMs = alreadySpeaking ? 220 : 0;
-    peakUtteranceRms = alreadySpeaking ? 0.08 : 0;
-    speechStartedAt = alreadySpeaking ? performance.now() : 0;
-    silenceStartedAt = 0;
-    consecutiveBargeFrames = 0;
-    interimSpeechText = "";
-    let lastTs = performance.now();
-    let discard = false;
-    let forceSend = false;
-    const captureStartedAt = performance.now();
-
-    mediaRecorder = chosenMime ? new MediaRecorder(micStream, { mimeType: chosenMime }) : new MediaRecorder(micStream);
-    mediaRecorder._markDiscard = () => { discard = true; };
-    mediaRecorder._markForceSend = () => { forceSend = true; };
-    mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
-    mediaRecorder.onstop = () => {
-      if (!handsFreeActive || discard) return;
-      const valid = forceSend || (speechDetected && totalSpeechMs >= 350 && peakUtteranceRms >= Math.max(0.055, ambientFloor * 3.0));
-      if (!valid) {
-        startUtteranceRecorder();
-        return;
-      }
-      processRecordedUtterance(new Blob(recordedChunks, { type: mediaRecorder.mimeType || "audio/webm" }), forceSend);
-    };
-    mediaRecorder.start(250);
-    if (vadRafId) cancelAnimationFrame(vadRafId);
-
-    const monitor = () => {
-      if (!handsFreeActive) return;
-      vadRafId = requestAnimationFrame(monitor);
-      const now = performance.now();
-      const dt = Math.min(80, Math.max(1, now - lastTs));
-      lastTs = now;
-      if (micPausedByUser || !micAnalyser || !micTimeData) return;
-
-      micAnalyser.getByteTimeDomainData(micTimeData);
-      let sum = 0;
-      for (let i = 0; i < micTimeData.length; i++) {
-        const v = (micTimeData[i] - 128) / 128;
-        sum += v * v;
-      }
-      const rms = Math.sqrt(sum / micTimeData.length);
-      const vocalBand = getMicVocalBandEnergy();
-
-      if (now < calibratingUntil) {
-        calibrationSamples.push(rms);
-        micPopupStatus.textContent = "Calibrating room noise...";
-        if (calibrationSamples.length) {
-          const sorted = [...calibrationSamples].sort((a, b) => a - b);
-          ambientFloor = Math.max(0.014, Math.min(0.065, (sorted[Math.floor(sorted.length * 0.5)] || 0.015) * 1.2));
-        }
-        return;
-      }
-
-      if ((currentAudio || isVoicePlaybackActive) && !isProcessingVoiceTurn) {
-        if (rms > Math.max(0.068, ambientFloor * 3.6) && vocalBand > 0.135) {
-          consecutiveBargeFrames += 1;
-          if (consecutiveBargeFrames >= 3) {
-            consecutiveBargeFrames = 0;
-            triggerVoiceBargeIn();
-          }
-        } else {
-          consecutiveBargeFrames = Math.max(0, consecutiveBargeFrames - 1);
-        }
-        return;
-      }
-      consecutiveBargeFrames = 0;
-      if (isProcessingVoiceTurn) return;
-
-      const startThresh = Math.max(0.052, ambientFloor * 3.0);
-      const contThresh = Math.max(0.032, ambientFloor * 2.0);
-      const activeThresh = speechDetected ? contThresh : startThresh;
-      const isVoice = rms > activeThresh && vocalBand > 0.105;
-
-      if (!speechDetected && rms < startThresh) {
-        ambientFloor = Math.max(0.012, Math.min(0.065, ambientFloor * 0.985 + rms * 0.015));
-      }
-      if (isVoice) {
-        onsetMs += dt;
-        silenceStartedAt = 0;
-        window.vaniAvatar?.setAttentiveListening?.(true);
-        if (!speechDetected && onsetMs >= 180) {
-          speechDetected = true;
-          speechStartedAt = now;
-          totalSpeechMs = onsetMs;
-          peakUtteranceRms = rms;
-        } else if (speechDetected) {
-          totalSpeechMs += dt;
-          peakUtteranceRms = Math.max(peakUtteranceRms, rms);
-        }
-        if (speechDetected) {
-          micPopupStatus.textContent = "Listening: Hearing you";
-          if (now - speechStartedAt >= 13000 && mediaRecorder?.state === "recording") {
-            mediaRecorder.stop();
-          }
-        }
-      } else {
-        onsetMs = Math.max(0, onsetMs - dt * 1.5);
-        if (speechDetected) {
-          if (!silenceStartedAt) silenceStartedAt = now;
-          const cue = analyzeTranscriptTurnCompletion(interimSpeechText, { speechDurationMs: totalSpeechMs });
-          if (now - silenceStartedAt >= cue.silenceHoldMs && totalSpeechMs >= 350) {
-            if (mediaRecorder?.state === "recording") mediaRecorder.stop();
-            return;
-          }
-          if (now - speechStartedAt >= 13000 && mediaRecorder?.state === "recording") {
-            mediaRecorder.stop();
-          }
-        } else if (now - captureStartedAt > 13000 && mediaRecorder?.state === "recording") {
-          window.vaniAvatar?.setAttentiveListening?.(false);
-          mediaRecorder._markDiscard();
-          mediaRecorder.stop();
-          startUtteranceRecorder();
-        } else if (!speechDetected) {
-          window.vaniAvatar?.setAttentiveListening?.(false);
-        }
-      }
-    };
-    vadRafId = requestAnimationFrame(monitor);
-  }
-
-  function stopHandsFreeEngine() {
-    handsFreeActive = false;
-    micPausedByUser = false;
-    voiceTurnSeq += 1;
-    if (vadRafId) {
-      cancelAnimationFrame(vadRafId);
-      vadRafId = null;
-    }
-    stopWebSpeechRecognizer();
-    if (activeVoiceAbort) {
-      try { activeVoiceAbort.abort(); } catch {}
-      activeVoiceAbort = null;
-    }
-    if (mediaRecorder && mediaRecorder.state === "recording") {
-      try { mediaRecorder._markDiscard?.(); mediaRecorder.stop(); } catch {}
-    }
-    if (micStream) {
-      micStream.getTracks().forEach((t) => t.stop());
-      micStream = null;
-    }
-    micPopup.classList.add("hidden");
-    btnHandsFree.classList.remove("mic-active-ring");
-    setVaniStatus("Online");
-  }
-
-  btnHandsFree.addEventListener("click", async () => {
-    if (handsFreeActive) return stopHandsFreeEngine();
-    if (!navigator.mediaDevices?.getUserMedia) return;
-    try {
-      micStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-      await ensureAudioUnlocked();
-      const src = audioCtx.createMediaStreamSource(micStream);
-      micAnalyser = audioCtx.createAnalyser();
-      micAnalyser.fftSize = 512;
-      micTimeData = new Uint8Array(micAnalyser.fftSize);
-      micFreqData = new Uint8Array(micAnalyser.frequencyBinCount);
-      src.connect(micAnalyser);
-      handsFreeActive = true;
-      micPausedByUser = false;
-      calibratingUntil = performance.now() + 600;
-      calibrationSamples = [];
-      btnHandsFree.classList.add("mic-active-ring");
-      micPopup.classList.remove("hidden");
-      micPopupStatus.textContent = "Listening";
-      micPopupSub.textContent = "Speak naturally; mid-thought pauses stay open";
-      setVaniStatus("Listening");
-      startWebSpeechRecognizer();
-      startUtteranceRecorder();
-    } catch {}
-  });
-  btnMicCancel.addEventListener("click", stopHandsFreeEngine);
-  btnMicSendNow?.addEventListener("click", () => {
-    if (handsFreeActive && mediaRecorder && mediaRecorder.state === "recording") {
-      mediaRecorder._markForceSend?.();
-      mediaRecorder.stop();
-    }
-  });
-  btnMicPause.addEventListener("click", () => {
-    micPausedByUser = !micPausedByUser;
-    micPopupStatus.textContent = micPausedByUser ? "Microphone paused" : "Listening";
-    if (!micPausedByUser && handsFreeActive) {
-      startWebSpeechRecognizer();
-      startUtteranceRecorder();
-    } else {
-      stopWebSpeechRecognizer();
-    }
+    updateLiveTranscriptUi(0);
   });
 
   // Mood Switcher + Ambient Streams & Loving Heart Stars
@@ -1629,6 +1286,7 @@
     const nextIdx = customModes.length > 1 ? (activeModeIndex + 1) % customModes.length : 0;
     const prevTheme = currentMood;
     applyActiveModeState(nextIdx, { morph: true });
+    trackAnalyticsEvent("mode_switch");
     const mode = getActiveMode();
     authFetch("/api/mood", {
       method: "POST",
@@ -1651,8 +1309,11 @@
     if (!topMenuPopover.contains(e.target) && e.target !== btnTopMenu) setTopMenuOpen(false);
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && topMenuPopover && !topMenuPopover.classList.contains("hidden")) {
-      setTopMenuOpen(false);
+    if (e.key === "Escape") {
+      if (topMenuPopover && !topMenuPopover.classList.contains("hidden")) setTopMenuOpen(false);
+      if (deleteAccountModal && !deleteAccountModal.classList.contains("hidden")) deleteAccountModal.classList.add("hidden");
+      else if (settingsModal && !settingsModal.classList.contains("hidden")) settingsModal.classList.add("hidden");
+      else if (quickAppsModal && !quickAppsModal.classList.contains("hidden")) quickAppsModal.classList.add("hidden");
     }
   });
 
@@ -2030,11 +1691,19 @@
 
   cfgAvatarFileInput?.addEventListener("change", () => {
     const file = cfgAvatarFileInput.files?.[0];
-    if (!file || !file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) return;
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      if (cfgSaveFeedback) cfgSaveFeedback.textContent = "Only PNG, JPEG, or WEBP portraits are allowed.";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      if (cfgSaveFeedback) cfgSaveFeedback.textContent = "Avatar image must be 5 MB or smaller.";
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = String(reader.result || "");
-      if (!dataUrl.startsWith("data:image/")) return;
+      if (!/^data:image\/(png|jpeg|webp);base64,/i.test(dataUrl)) return;
       const key = getCustomAvatarStorageKey();
       if (key) {
         try { localStorage.setItem(key, dataUrl); } catch {}
@@ -2054,6 +1723,55 @@
     window.vaniAvatar?.setAvatarSrc?.("");
     if (cfgAvatarPreview) cfgAvatarPreview.src = "./assets/vani-avatar.png?v=20261218";
     if (cfgSaveFeedback) cfgSaveFeedback.textContent = "Restored default Vani portrait.";
+  });
+
+  btnDeleteAccount?.addEventListener("click", () => {
+    if (delAccErrorMsg) {
+      delAccErrorMsg.textContent = "";
+      delAccErrorMsg.classList.add("hidden");
+    }
+    deleteAccountModal?.classList.remove("hidden");
+  });
+
+  btnConfirmDeleteAccount?.addEventListener("click", async () => {
+    if (delAccErrorMsg) {
+      delAccErrorMsg.textContent = "";
+      delAccErrorMsg.classList.add("hidden");
+    }
+    btnConfirmDeleteAccount.disabled = true;
+    btnConfirmDeleteAccount.textContent = "Deleting...";
+    try {
+      const res = await authFetch("/api/account", { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        if (delAccErrorMsg) {
+          delAccErrorMsg.textContent = data.error || "Could not delete your account. Please try again.";
+          delAccErrorMsg.classList.remove("hidden");
+        }
+        return;
+      }
+      deleteAccountModal?.classList.add("hidden");
+      settingsModal?.classList.add("hidden");
+      stopAllResponseActivity();
+      sessionBearerToken = "";
+      const key = getCustomAvatarStorageKey();
+      if (key) {
+        try { localStorage.removeItem(key); } catch {}
+      }
+      currentUser = null;
+      cachedMemories = [];
+      modeChats = {};
+      userConfig = null;
+      showGoogleLogin("Your account and personal data have been permanently deleted.", { isSuccess: true, defaultToSignUp: true });
+    } catch (err) {
+      if (delAccErrorMsg) {
+        delAccErrorMsg.textContent = `Could not reach Vani backend: ${err.message}`;
+        delAccErrorMsg.classList.remove("hidden");
+      }
+    } finally {
+      btnConfirmDeleteAccount.disabled = false;
+      btnConfirmDeleteAccount.textContent = "Yes, Delete Everything";
+    }
   });
 
   btnCfgReset?.addEventListener("click", async () => {
@@ -2214,7 +1932,6 @@
       }
       onboardingModal?.classList.add("hidden");
       applyUserConfigToWorkspace(data.config);
-      refreshProactiveSuggestions();
       loadHistoryForModes();
     } catch (err) {
       showOnboardingError(err.message);
@@ -2234,7 +1951,7 @@
     const agentName = getAgentName();
     const nick = String(config.user_nickname || "").trim();
     document.title = `${agentName} — Personal Assistant Agent`;
-    setVaniStatus(thinkingCount > 0 ? "Thinking..." : (handsFreeActive ? "Listening" : "Online"));
+    setVaniStatus(thinkingCount > 0 ? "Thinking..." : "Online");
     if (thinkingTextEl) thinkingTextEl.textContent = `${agentName} is thinking...`;
     if (entryMsg) {
       entryMsg.placeholder = nick ? `I am waiting for you, ${nick}.` : "I am waiting for you.";
@@ -2244,14 +1961,33 @@
     applyActiveModeState(activeModeIndex, { morph: false });
   }
 
+  function setMemoryFeedback(msg = "", isError = false) {
+    if (!memFeedbackMsg) return;
+    if (!msg) {
+      memFeedbackMsg.textContent = "";
+      memFeedbackMsg.classList.add("hidden");
+      return;
+    }
+    memFeedbackMsg.textContent = msg;
+    memFeedbackMsg.style.color = isError ? "#dc2626" : "var(--ink-secondary)";
+    memFeedbackMsg.classList.remove("hidden");
+  }
+
   function renderMemoriesList() {
     const q = String(memSearchInput.value || "").trim().toLowerCase();
-    const filtered = cachedMemories.filter((m) => !q || m.content.toLowerCase().includes(q) || m.category.includes(q));
+    const cat = String(memCategoryFilter?.value || "").trim();
+    const filtered = cachedMemories.filter((m) => {
+      const matchCat = !cat || m.category === cat;
+      const matchQ = !q || m.content.toLowerCase().includes(q) || String(m.category || "").toLowerCase().includes(q);
+      return matchCat && matchQ;
+    });
     savedNotesList.innerHTML = "";
     if (!filtered.length) {
       const empty = document.createElement("div");
       empty.className = "memory-paragraph";
-      empty.textContent = "No remembered details here yet. Add a goal, preference, or habit above.";
+      empty.textContent = q || cat
+        ? "No matching memories found for your filter."
+        : "No remembered details here yet. Add a goal, preference, or habit above.";
       savedNotesList.appendChild(empty);
       return;
     }
@@ -2281,8 +2017,24 @@
       delBtn.className = "auth-btn-secondary proactive-btn";
       delBtn.textContent = "Delete";
       delBtn.onclick = async () => {
-        const res = await authFetch(`/api/memories/${encodeURIComponent(mem.id)}`, { method: "DELETE" });
-        if (res.ok) refreshMemories();
+        const snapshot = [...cachedMemories];
+        cachedMemories = cachedMemories.filter((m) => m.id !== mem.id);
+        renderMemoriesList();
+        setMemoryFeedback("");
+        try {
+          const res = await authFetch(`/api/memories/${encodeURIComponent(mem.id)}`, { method: "DELETE" });
+          if (!res.ok) {
+            cachedMemories = snapshot;
+            renderMemoriesList();
+            setMemoryFeedback("Could not delete memory. Please try again.", true);
+          } else {
+            setMemoryFeedback("Memory deleted.");
+          }
+        } catch {
+          cachedMemories = snapshot;
+          renderMemoriesList();
+          setMemoryFeedback("Could not reach backend to delete memory.", true);
+        }
       };
 
       actions.appendChild(editBtn);
@@ -2312,14 +2064,29 @@
         saveEditBtn.className = "auth-btn-primary proactive-btn";
         saveEditBtn.textContent = "Save Changes";
         saveEditBtn.onclick = async () => {
-          const res = await authFetch(`/api/memories/${encodeURIComponent(mem.id)}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ category: catSel.value, content: txt.value.trim() }),
-          });
-          if (res.ok) {
-            editingMemoryId = null;
-            refreshMemories();
+          const updatedText = txt.value.trim();
+          const updatedCat = catSel.value;
+          if (!updatedText) return;
+          saveEditBtn.disabled = true;
+          try {
+            const res = await authFetch(`/api/memories/${encodeURIComponent(mem.id)}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ category: updatedCat, content: updatedText }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.memory) {
+              cachedMemories = cachedMemories.map((m) => (m.id === mem.id ? data.memory : m));
+              editingMemoryId = null;
+              renderMemoriesList();
+              setMemoryFeedback("Memory updated.");
+            } else {
+              setMemoryFeedback(data.error || "Could not update memory.", true);
+            }
+          } catch {
+            setMemoryFeedback("Could not reach backend to save changes.", true);
+          } finally {
+            saveEditBtn.disabled = false;
           }
         };
         wrap.appendChild(catSel);
@@ -2339,11 +2106,24 @@
 
   async function refreshMemories() {
     const cat = memCategoryFilter.value;
-    const res = await authFetch(`/api/memories${cat ? `?category=${encodeURIComponent(cat)}` : ""}`);
-    if (!res.ok) return;
-    const data = await res.json();
-    cachedMemories = Array.isArray(data.memories) ? data.memories : [];
-    renderMemoriesList();
+    setMemoryFeedback("");
+    if (savedNotesList && !cachedMemories.length) {
+      savedNotesList.innerHTML = `<div class="memory-paragraph">Loading memories...</div>`;
+    }
+    try {
+      const res = await authFetch(`/api/memories${cat ? `?category=${encodeURIComponent(cat)}` : ""}`);
+      if (!res.ok) {
+        setMemoryFeedback("Could not load memories right now.", true);
+        renderMemoriesList();
+        return;
+      }
+      const data = await res.json();
+      cachedMemories = Array.isArray(data.memories) ? data.memories : [];
+      renderMemoriesList();
+    } catch {
+      setMemoryFeedback("Offline: unable to refresh memories.", true);
+      renderMemoriesList();
+    }
   }
 
   memCategoryFilter.addEventListener("change", refreshMemories);
@@ -2351,14 +2131,27 @@
   btnSaveMem.addEventListener("click", async () => {
     const content = entryNewMem.value.trim();
     if (!content) return;
-    const res = await authFetch("/api/memories", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ category: memAddCategory.value, content }),
-    });
-    if (res.ok) {
-      entryNewMem.value = "";
-      refreshMemories();
+    btnSaveMem.disabled = true;
+    setMemoryFeedback("");
+    try {
+      const res = await authFetch("/api/memories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category: memAddCategory.value, content }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.memory) {
+        entryNewMem.value = "";
+        cachedMemories = [data.memory, ...cachedMemories];
+        renderMemoriesList();
+        setMemoryFeedback("Saved memory.");
+      } else {
+        setMemoryFeedback(data.error || "Could not save memory.", true);
+      }
+    } catch {
+      setMemoryFeedback("Could not reach backend to save memory.", true);
+    } finally {
+      btnSaveMem.disabled = false;
     }
   });
 
@@ -2488,20 +2281,16 @@
     if (!res.ok) return;
     const data = await res.json();
     const list = Array.isArray(data.suggestions) ? data.suggestions : [];
-    const firstPending = list.find((s) => s.status === "pending");
-    activeProactiveSuggestion = firstPending || null;
-
-    if (firstPending) {
-      proactiveBannerType.textContent = firstPending.suggestion_type.replace("_", " ");
-      proactiveBannerTitle.textContent = firstPending.title;
-      proactiveBannerMsg.textContent = firstPending.message;
-      proactiveBanner.classList.remove("hidden");
-    } else {
-      proactiveBanner.classList.add("hidden");
-    }
 
     if (proactiveList) {
       proactiveList.innerHTML = "";
+      if (!list.length) {
+        const empty = document.createElement("div");
+        empty.className = "memory-paragraph";
+        empty.textContent = "No proactive plans yet. Add a goal above and click Refresh Plan when you want a daily suggestion.";
+        proactiveList.appendChild(empty);
+        return;
+      }
       for (const s of list) {
         const card = document.createElement("div");
         card.className = "proactive-card";
@@ -2555,33 +2344,14 @@
     }
   }
 
-  btnProactiveAccept.addEventListener("click", async () => {
-    if (!activeProactiveSuggestion) return;
-    await authFetch(`/api/suggestions/${encodeURIComponent(activeProactiveSuggestion.id)}/respond`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "accept" }),
-    });
-    proactiveBanner.classList.add("hidden");
-    refreshProactiveSuggestions();
-  });
-  btnProactiveDismiss.addEventListener("click", async () => {
-    if (!activeProactiveSuggestion) return;
-    await authFetch(`/api/suggestions/${encodeURIComponent(activeProactiveSuggestion.id)}/respond`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "dismiss" }),
-    });
-    proactiveBanner.classList.add("hidden");
-    refreshProactiveSuggestions();
-  });
-  btnRefreshProactive.addEventListener("click", () => refreshProactiveSuggestions(true));
+  btnRefreshProactive?.addEventListener("click", () => refreshProactiveSuggestions(true));
 
   // -------------------------------------------------------------------------
   // Gemini-Style Auth Gate (Sign Up First, Sign In, Google OAuth, Forgot Password)
   // -------------------------------------------------------------------------
   let isRegisterAuthMode = true;
   let configuredGoogleClientId = "";
+  let configuredGoogleEnabled = false;
 
   function showAuthError(msg = "") {
     if (msg) loginSuccessMsg?.classList.add("hidden");
@@ -2752,17 +2522,17 @@
 
   btnGoogleContinue?.addEventListener("click", () => {
     showAuthError("");
-    if (configuredGoogleClientId && window.google?.accounts?.id) {
+    if (configuredGoogleEnabled && configuredGoogleClientId && window.google?.accounts?.id) {
       try {
         window.google.accounts.id.prompt();
         return;
       } catch {}
     }
-    showAuthError(
-      configuredGoogleClientId
-        ? "Google Sign-In script is loading or blocked by an ad-blocker. Please allow accounts.google.com or use Email & Password below."
-        : "Google Sign-In Client ID is not configured yet on this backend (set GOOGLE_CLIENT_ID). Please sign up or sign in with Email & Password below."
-    );
+    if (configuredGoogleEnabled) {
+      showAuthError("Google Sign-In is still initializing or blocked by a browser blocker. You can sign in with Email & Password below.");
+    } else if (googleComingSoonNote) {
+      googleComingSoonNote.classList.remove("hidden");
+    }
   });
 
   btnSendResetOtp?.addEventListener("click", async () => {
@@ -2903,8 +2673,6 @@
     modeChats = {};
     cachedMemories = [];
     userConfig = null;
-    activeProactiveSuggestion = null;
-    proactiveBanner?.classList.add("hidden");
     settingsModal?.classList.add("hidden");
     quickAppsModal?.classList.add("hidden");
     onboardingModal?.classList.add("hidden");
@@ -2941,7 +2709,6 @@
     } catch {}
 
     renderChatForMode(getActiveMode().id);
-    refreshProactiveSuggestions();
     loadHistoryForModes();
   }
 
@@ -2983,23 +2750,40 @@
   }
 
   async function initGoogleButton() {
-    let clientId = String(window.VANI_GOOGLE_CLIENT_ID || "").trim();
-    if (!clientId) {
-      try {
-        const cfgRes = await authFetch("/api/auth/config");
-        if (cfgRes.ok) {
-          const cfg = await cfgRes.json();
-          clientId = String(cfg.googleClientId || "").trim();
-        }
-      } catch {}
+    let clientId = "";
+    let googleEnabled = false;
+    try {
+      const cfgRes = await authFetch("/api/auth/config");
+      if (cfgRes.ok) {
+        const cfg = await cfgRes.json();
+        clientId = String(cfg.googleClientId || "").trim();
+        googleEnabled = cfg.googleEnabled === true && Boolean(clientId);
+      }
+    } catch {}
+    if (!clientId && window.VANI_GOOGLE_CLIENT_ID) {
+      clientId = String(window.VANI_GOOGLE_CLIENT_ID || "").trim();
+      googleEnabled = Boolean(clientId);
     }
     configuredGoogleClientId = clientId;
+    configuredGoogleEnabled = googleEnabled;
     authGoogleDivider?.classList.remove("hidden");
-    if (!clientId) {
+    if (!googleEnabled || !clientId) {
       googleSignInBtnWrap?.classList.add("hidden");
-      btnGoogleContinue?.classList.remove("hidden");
+      if (btnGoogleContinue) {
+        btnGoogleContinue.classList.remove("hidden");
+        btnGoogleContinue.disabled = true;
+        btnGoogleContinue.classList.add("is-disabled-soon");
+        btnGoogleContinue.title = "Google Sign-In coming soon — use Email below";
+      }
+      googleComingSoonNote?.classList.remove("hidden");
       return;
     }
+    if (btnGoogleContinue) {
+      btnGoogleContinue.disabled = false;
+      btnGoogleContinue.classList.remove("is-disabled-soon");
+      btnGoogleContinue.title = "";
+    }
+    googleComingSoonNote?.classList.add("hidden");
     let gsiChecks = 0;
     const waitGsi = () => {
       if (window.google?.accounts?.id) {
@@ -3163,7 +2947,7 @@
       userConfig,
       onboardingOpen: Boolean(onboardingModal && !onboardingModal.classList.contains("hidden")),
       isMuted,
-      handsFreeActive,
+      isVoicePlaybackActive,
       pingSamples: [...pingSamples],
     }),
     getPillStates: () => ({
@@ -3180,13 +2964,13 @@
     playVoiceReply,
     speakWithBrowserTts,
     cleanTextForBrowserSpeech,
+    updateLiveTranscriptUi,
     setSyncState(state) {
       if (state === "offline") lastSyncOk = false;
       if (state === "synced") lastSyncOk = true;
       renderSyncPill(state);
     },
     applyBatteryState,
-    analyzeTranscriptTurnCompletion,
     executeBrowserActions,
     handleWebStudyTimer,
     scrollChatToBottom,
@@ -3198,6 +2982,8 @@
 
   async function boot() {
     updateVoicePill();
+    updateLiveTranscriptUi(0);
+    trackAnalyticsEvent("page_view");
     await warmupPingOnce();
     measureLivePing();
     setInterval(measureLivePing, 10000);

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en" data-mood="study" data-theme="study">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — VANI Personal Assistant</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <style>
+    body { overflow: auto; min-height: 100vh; padding: 28px 16px; display: flex; justify-content: center; }
+    .legal-card {
+      width: min(100%, 780px);
+      background: var(--lg-card-fill, rgba(255, 255, 255, 0.80));
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid var(--glass-rim, rgba(255, 255, 255, 0.85));
+      border-radius: 26px;
+      padding: 30px 28px;
+      box-shadow: var(--lg-shadow-card, 0 18px 40px -12px rgba(15, 23, 42, 0.14));
+      color: var(--text-primary, #0f172a);
+    }
+    .legal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+    .legal-card h1 { margin: 0; font-size: 24px; color: var(--accent, #2563eb); }
+    .legal-card h2 { margin: 20px 0 8px; font-size: 16.5px; color: var(--text-primary, #0f172a); }
+    .legal-card p, .legal-card li { font-size: 14px; line-height: 1.62; color: var(--text-secondary, #334155); }
+    .legal-card ul { padding-left: 20px; margin: 6px 0 12px; }
+    .legal-meta { font-size: 12.5px; color: var(--text-muted, #475569); margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+  <main class="legal-card" role="main">
+    <div class="legal-head">
+      <h1>Privacy Policy</h1>
+      <a href="/" class="auth-btn-secondary" style="text-decoration:none;padding:8px 16px;">Back to Vani</a>
+    </div>
+    <p class="legal-meta">Last updated: December 19, 2026</p>
+
+    <p>
+      Vani is a personal assistant web application designed to remember your goals, preferences, and progress over time while keeping your data private and under your control.
+    </p>
+
+    <h2>1. Information We Collect</h2>
+    <ul>
+      <li><strong>Account Details:</strong> Your email address, display name, and optional profile avatar URL (when signing up with email/password or Google Sign-In).</li>
+      <li><strong>Personal Assistant Data:</strong> Long-term memories you save or approve, tracked goals, progress logs, agent settings (custom name, modes, Quick Apps), and conversation history.</li>
+      <li><strong>Operational Telemetry:</strong> Cookie-free aggregate event counters (<code>page_view</code>, <code>mode_switch</code>, <code>tts_play</code>) and redacted client runtime error summaries with zero chat text or credentials.</li>
+    </ul>
+
+    <h2>2. How Your Data Is Used &amp; Isolated</h2>
+    <ul>
+      <li>Your memories, goals, and conversation turns are scoped strictly to your authenticated account ID (<code>user_id</code>) in our PostgreSQL/Supabase backend protected by Row-Level Security (RLS).</li>
+      <li>Text prompts and speech requests are transmitted securely over HTTPS to configured AI (Gemini) and voice synthesis (ElevenLabs) providers solely to generate your responses.</li>
+      <li>We do not sell personal data, show third-party ads, or share your memories with other users.</li>
+    </ul>
+
+    <h2>3. Security Measures</h2>
+    <ul>
+      <li>Passwords are salted and hashed with bcrypt, sessions use signed <code>HttpOnly; Secure</code> cookies, and uploaded images are strictly validated for safe PNG/JPEG/WEBP formats under 5 MB.</li>
+    </ul>
+
+    <h2>4. Your Rights: View, Edit, Export &amp; Permanent Deletion</h2>
+    <ul>
+      <li>You can view, search, edit, or delete individual memories anytime from <strong>&#8942; → Memory</strong>.</li>
+      <li>You can permanently delete your entire account, profile, memories, goals, logs, settings, and chat history in one click from <strong>&#8942; → Settings → Delete Account</strong>.</li>
+    </ul>
+
+    <p style="margin-top:20px;font-size:13px;">
+      See also our <a href="/terms.html" style="color:var(--accent,#2563eb);">Terms &amp; Conditions</a>.
+    </p>
+  </main>
+</body>
+</html>

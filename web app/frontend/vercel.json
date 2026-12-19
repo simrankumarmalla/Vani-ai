@@ -1,10 +1,5 @@
 {
-  "rewrites": [
-    {
-      "source": "/((?!assets/|css/|js/|vendor/|config\\.js|favicon\\.svg).*)",
-      "destination": "/index.html"
-    }
-  ],
+  "cleanUrls": true,
   "headers": [
     {
       "source": "/(.*)",
