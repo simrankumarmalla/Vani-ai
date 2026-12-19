@@ -164,3 +164,4 @@ function loadEnv() {
 loadEnv();
 
 module.exports = { BASE_DIR, getSecureEnvDir, getSecureEnvPath, loadEnv, redactSecrets };
+

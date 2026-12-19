@@ -59,3 +59,4 @@ CREATE POLICY "vani_owner_study_sessions_all"
 
 -- Optional: If you store a plaintext legacy security_pin column in partner_profile, drop it:
 -- ALTER TABLE IF EXISTS public.partner_profile DROP COLUMN IF EXISTS security_pin;
+
