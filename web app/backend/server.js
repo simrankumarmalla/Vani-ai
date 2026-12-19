@@ -203,7 +203,9 @@ function createApp() {
       service: "vani-web-backend",
       cloudMemory: memory.isConnected ? "supabase" : "in-memory-fallback",
       supabaseKeyRole: memory._isPublishableKey ? "anon-key-error" : "service-role",
+      voiceConfigured: voice.hasValidElevenLabsConfig(),
       voiceEngine: voice.getActiveVoiceEngine(),
+      voiceLastError: voice.getLastErrorSummary(),
     });
   });
 
@@ -467,7 +469,7 @@ function createApp() {
       const userText = String(req.body?.text || "").trim();
       const requestedMode = String(req.body?.modeId || req.body?.mood || "study").trim();
       const attachment = req.body?.attachment || null;
-      const shouldSpeak = req.body?.speak !== false && !voice.isMuted();
+      const shouldSpeak = req.body?.speak !== false;
       if (!userText && !attachment) {
         return res.status(400).json({ ok: false, error: "Empty message" });
       }
@@ -501,7 +503,7 @@ function createApp() {
       const audioBase64 = String(req.body?.audioBase64 || "").trim();
       const mimeType = String(req.body?.mimeType || "audio/webm").split(";")[0].trim();
       const requestedMode = String(req.body?.modeId || req.body?.mood || "partner").trim();
-      const shouldSpeak = req.body?.speak !== false && !voice.isMuted();
+      const shouldSpeak = req.body?.speak !== false;
       if (!audioBase64) return res.status(400).json({ ok: false, error: "Missing audio" });
 
       const result = await brain.askAudioForUser(req.user, audioBase64, mimeType, requestedMode);
@@ -543,7 +545,7 @@ function createApp() {
   async function handleTtsRequest(req, res) {
     try {
       const text = String(req.body?.text || "").trim();
-      if (!text || voice.isMuted()) return res.status(204).end();
+      if (!text) return res.status(204).end();
       const tts = await voice.synthesizeSpeech(text, {
         tone: String(req.body?.tone || "").trim(),
         mood: String(req.body?.mood || "partner").trim(),

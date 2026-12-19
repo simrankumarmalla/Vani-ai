@@ -19,6 +19,7 @@ const PROSODY_PROFILES = {
 const PROSODY_TAG_RX = /\[\s*(warm|excited|soft|thoughtful|playful|calm|sad|study|focused|neutral)\s*\]/gi;
 
 let _lastTtsFailed = false;
+let _lastErrorSummary = "";
 let _isMuted = false;
 
 function getElevenLabsApiKey() {
@@ -45,8 +46,15 @@ function hasValidElevenLabsConfig() {
   return provider === "elevenlabs" && Boolean(getElevenLabsApiKey()) && Boolean(getElevenLabsVoiceId());
 }
 
+function getLastErrorSummary() {
+  if (!hasValidElevenLabsConfig()) {
+    if (!getElevenLabsApiKey()) return "ELEVENLABS_API_KEY not set";
+    return "VANI_TTS_PROVIDER is not set to elevenlabs";
+  }
+  return _lastErrorSummary || "";
+}
+
 function getActiveVoiceEngine() {
-  if (_isMuted) return "Muted (Text Only)";
   return !_lastTtsFailed && hasValidElevenLabsConfig()
     ? ELEVENLABS_VOICE_ENGINE
     : FALLBACK_VOICE_ENGINE;
@@ -246,6 +254,7 @@ async function synthesizeSpeech(text, options = {}) {
   if (!sentences.length) return { buffer: null, mime: null, engine: getActiveVoiceEngine() };
   if (!hasValidElevenLabsConfig()) {
     _lastTtsFailed = true;
+    _lastErrorSummary = !getElevenLabsApiKey() ? "ELEVENLABS_API_KEY not set" : "Provider disabled";
     return { buffer: null, mime: null, engine: FALLBACK_VOICE_ENGINE };
   }
 
@@ -275,6 +284,7 @@ async function synthesizeSpeech(text, options = {}) {
       await Promise.all(batch);
     }
     _lastTtsFailed = false;
+    _lastErrorSummary = "";
     return {
       buffer: Buffer.concat(parts),
       mime: "audio/mpeg",
@@ -283,6 +293,8 @@ async function synthesizeSpeech(text, options = {}) {
     };
   } catch (err) {
     _lastTtsFailed = true;
+    _lastErrorSummary = err?.status ? `HTTP ${err.status}` : (err?.name || "Request failed");
+    console.warn(`[Vani Voice Fallback] ElevenLabs failed (${_lastErrorSummary}): ${err?.message || "error"}`);
     return { buffer: null, mime: null, engine: FALLBACK_VOICE_ENGINE };
   }
 }
@@ -293,6 +305,8 @@ module.exports = {
   PROSODY_PROFILES,
   setMuted,
   isMuted,
+  hasValidElevenLabsConfig,
+  getLastErrorSummary,
   getActiveVoiceEngine,
   cleanTextForSpeech,
   parseProsodyText,
