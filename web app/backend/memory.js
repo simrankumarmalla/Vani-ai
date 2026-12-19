@@ -409,7 +409,7 @@ class CloudMemoryStore {
   }
 
   async findUserByEmail(email) {
-    const cleanEmail = String(email || "").trim().toLowerCase();
+    const cleanEmail = String(email || "").replace(/[\u200B-\u200D\uFEFF]/g, "").trim().toLowerCase();
     if (!cleanEmail) return null;
 
     if (this._connected) {
@@ -424,9 +424,14 @@ class CloudMemoryStore {
   }
 
   async registerEmailUser({ email, passwordHash, name = "" }) {
-    const cleanEmail = String(email || "").trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      const err = new Error("Please enter a valid email address.");
+    const cleanEmail = String(email || "").replace(/[\u200B-\u200D\uFEFF]/g, "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      const hasAtNoDot = cleanEmail.includes("@") && !cleanEmail.split("@").pop().includes(".");
+      const err = new Error(
+        hasAtNoDot
+          ? "Please include a domain ending like .com or .in in your email (for example: name@gmail.com)."
+          : "Please enter a valid email address."
+      );
       err.statusCode = 400;
       throw err;
     }
@@ -820,14 +825,36 @@ class CloudMemoryStore {
     return true;
   }
 
+  extractExplicitRememberRequest(userText = "") {
+    const txt = String(userText || "").trim();
+    if (!txt || txt.length < 8) return null;
+    if (/^(?:do\s+you\s+remember|can\s+you\s+recall|what\s+did\s+i|remember\s+(?:when|what|how|why)\b)/i.test(txt) && txt.includes("?")) {
+      return null;
+    }
+    const m = txt.match(
+      /^(?:please\s+|hey\s+vani[,:\s]+|vani[,:\s]+|can\s+you\s+)?(?:remember(?:\s+(?:that|this))?|don'?t\s+forget(?:\s+(?:that|this))?|do\s+not\s+forget(?:\s+(?:that|this))?|save\s+(?:this\s+)?(?:to|in)\s+(?:your\s+|permanent\s+)?memory|keep\s+in\s+mind(?:\s+(?:that|this))?|note\s+that)\s*[:,\-–—]?\s*(.+)$/i
+    );
+    if (!m || !m[1]) return null;
+    const extracted = m[1].trim().replace(/^["']|["']$/g, "").trim();
+    if (extracted.length < 3) return null;
+    let category = "fact";
+    if (/\b(?:goal|aim|target|want to achieve|preparing for)\b/i.test(extracted)) category = "goal";
+    else if (/\b(?:prefer|like|love|favorite|hate|always)\b/i.test(extracted)) category = "preference";
+    else if (/\b(?:habit|routine|every\s+(?:day|morning|night))\b/i.test(extracted)) category = "habit";
+    return { category, content: extracted.slice(0, 320), importance: 5 };
+  }
+
   // Automatic memory extractor from conversation turns
   async extractAndStoreUserMemories(userId, userText = "") {
     const uid = String(userId || "").trim();
     const txt = String(userText || "").trim();
-    if (!uid || txt.length < 10) return [];
+    if (!uid || txt.length < 8) return { saved: [], explicitSaved: [] };
 
+    const explicit = this.extractExplicitRememberRequest(txt);
     const candidates = [];
-    if (/\b(?:my goal is|i want to achieve|i aim to|preparing for|working towards|target is)\b/i.test(txt)) {
+    if (explicit) {
+      candidates.push({ ...explicit, isExplicit: true });
+    } else if (/\b(?:my goal is|i want to achieve|i aim to|preparing for|working towards|target is)\b/i.test(txt)) {
       candidates.push({ category: "goal", content: txt.slice(0, 260), importance: 5 });
     } else if (/\b(?:i prefer|i love|i really like|my favorite|i hate|please always)\b/i.test(txt)) {
       candidates.push({ category: "preference", content: txt.slice(0, 240), importance: 4 });
@@ -837,19 +864,26 @@ class CloudMemoryStore {
       candidates.push({ category: "progress", content: txt.slice(0, 240), importance: 4 });
     }
 
-    if (!candidates.length) return [];
+    if (!candidates.length) return { saved: [], explicitSaved: [] };
     const existing = await this.listMemories(uid);
-    const existingLower = new Set(existing.map((e) => e.content.toLowerCase()));
+    const existingByLower = new Map(existing.map((e) => [e.content.toLowerCase(), e]));
     const saved = [];
+    const explicitSaved = [];
     for (const cand of candidates) {
-      if (!existingLower.has(cand.content.toLowerCase())) {
-        try {
-          const created = await this.createMemory(uid, cand);
-          if (created) saved.push(created);
-        } catch {}
+      const existingRow = existingByLower.get(cand.content.toLowerCase());
+      if (existingRow) {
+        if (cand.isExplicit) explicitSaved.push(existingRow);
+        continue;
       }
+      try {
+        const created = await this.createMemory(uid, cand);
+        if (created) {
+          saved.push(created);
+          if (cand.isExplicit) explicitSaved.push(created);
+        }
+      } catch {}
     }
-    return saved;
+    return { saved, explicitSaved };
   }
 
   // -------------------------------------------------------------------------
@@ -1392,8 +1426,11 @@ class CloudMemoryStore {
     ];
 
     if (memories.length > 0) {
+      const sorted = memories
+        .slice()
+        .sort((a, b) => (Number(b.importance || 3) - Number(a.importance || 3)) || String(b.updated_at).localeCompare(String(a.updated_at)));
       lines.push("\n[REMEMBERED GOALS, PREFERENCES, HABITS & PROGRESS]");
-      for (const m of memories.slice(0, 12)) {
+      for (const m of sorted.slice(0, 25)) {
         lines.push(`- (${m.category}) ${m.content}`);
       }
     }

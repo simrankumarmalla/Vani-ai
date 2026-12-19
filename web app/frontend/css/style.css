@@ -469,17 +469,80 @@ html, body {
   box-shadow: var(--lg-shadow-btn-active);
 }
 
-.ping-pill { font-weight: 600; }
-.ping-good { color: #065F46; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(236, 253, 245, 0.88), rgba(209, 250, 229, 0.62)); }
-.ping-mid { color: #92400E; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(255, 251, 235, 0.88), rgba(254, 243, 199, 0.62)); }
-.ping-bad { color: #991B1B; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(254, 242, 242, 0.88), rgba(254, 226, 226, 0.62)); }
 .pill-off { color: #64748B; background: linear-gradient(145deg, rgba(241, 245, 249, 0.84), rgba(226, 232, 240, 0.58)); }
 .pill-syncing { color: #1D4ED8; background: linear-gradient(145deg, rgba(239, 246, 255, 0.88), rgba(219, 234, 254, 0.62)); }
 .pill-offline { color: #991B1B; background: linear-gradient(145deg, rgba(254, 242, 242, 0.88), rgba(254, 226, 226, 0.62)); }
 
-html[data-mood="partner"] .ping-good { color: #065F46; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(236, 253, 245, 0.86), rgba(209, 250, 229, 0.60)); }
-html[data-mood="partner"] .ping-mid { color: #92400E; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(255, 251, 235, 0.86), rgba(254, 243, 199, 0.60)); }
-html[data-mood="partner"] .ping-bad { color: #991B1B; border-color: var(--glass-rim); background: linear-gradient(145deg, rgba(254, 242, 242, 0.86), rgba(254, 226, 226, 0.60)); }
+/* Single-Name Concise CSS Hover Pill Tooltips */
+[data-tooltip] {
+  position: relative;
+}
+[data-tooltip]:not([data-tooltip=""])::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--lg-card-fill, rgba(255, 255, 255, 0.92));
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--glass-rim);
+  box-shadow: var(--lg-shadow-card);
+  color: var(--text-main);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  z-index: 120;
+  transition: opacity 150ms ease, transform 150ms ease, visibility 150ms ease;
+}
+[data-tooltip]:not([data-tooltip=""]):hover::after,
+[data-tooltip]:not([data-tooltip=""]):focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+[data-tooltip-pos="bottom"]::after {
+  top: calc(100% + 8px);
+  bottom: auto;
+  transform: translateX(-50%) translateY(-4px);
+}
+[data-tooltip-pos="bottom"]:hover::after,
+[data-tooltip-pos="bottom"]:focus-visible::after {
+  transform: translateX(-50%) translateY(0);
+}
+[data-tooltip-pos="left"]::after {
+  top: 50%;
+  bottom: auto;
+  left: auto;
+  right: calc(100% + 8px);
+  transform: translateY(-50%) translateX(4px);
+}
+[data-tooltip-pos="left"]:hover::after,
+[data-tooltip-pos="left"]:focus-visible::after {
+  transform: translateY(-50%) translateX(0);
+}
+[data-tooltip-align="right"]::after {
+  left: auto;
+  right: 0;
+  transform: translateY(4px);
+}
+[data-tooltip-align="right"]:hover::after,
+[data-tooltip-align="right"]:focus-visible::after {
+  transform: translateY(0);
+}
+[data-tooltip-pos="bottom"][data-tooltip-align="right"]::after {
+  transform: translateY(-4px);
+}
+[data-tooltip-pos="bottom"][data-tooltip-align="right"]:hover::after,
+[data-tooltip-pos="bottom"][data-tooltip-align="right"]:focus-visible::after {
+  transform: translateY(0);
+}
 
 /* Vector SVG Action Buttons (Liquid Glass Specular Surfaces, Zero Layout Shift) */
 .icon-btn {
@@ -1522,92 +1585,6 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
 .sys-logs-section { flex: 1; min-height: 120px; display: flex; flex-direction: column; }
 .sys-logs-box { flex: 1; background: var(--lg-sub-fill); border: 1px solid var(--glass-rim); border-radius: 12px; padding: 10px 12px; font-size: 12.5px; color: var(--text-secondary); overflow-y: auto; white-space: pre-wrap; box-shadow: var(--lg-shadow-card); }
 
-/* Interactive Floating Hover Pill (i | Button Name) */
-.hover-pill {
-  position: fixed;
-  z-index: 90;
-  background: var(--lg-card-fill);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid var(--glass-rim);
-  border-radius: 999px;
-  padding: 4px 12px 4px 5px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  box-shadow: var(--lg-shadow-card);
-  pointer-events: auto;
-  animation: pillFadeIn 0.14s ease-out;
-}
-
-@keyframes pillFadeIn {
-  from { opacity: 0; transform: translateY(4px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.hover-pill-info-btn {
-  width: 22px;
-  height: 22px;
-  border-radius: 16px;
-  border: none;
-  background: var(--accent);
-  color: #FFFFFF;
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 0.12s ease, background-color 0.14s ease;
-}
-
-.hover-pill-info-btn:hover { background: var(--accent-hover); transform: scale(1.08); }
-.hover-pill-sep { color: var(--border-primary); font-size: 12.5px; }
-.hover-pill-name { font-size: 12.5px; font-weight: 600; color: var(--text-main); white-space: nowrap; }
-
-/* Clickable Description Popover Card */
-.info-popover {
-  position: fixed;
-  z-index: 95;
-  width: min(300px, 90vw);
-  background: var(--lg-card-fill);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid var(--glass-rim);
-  border-radius: 14px;
-  padding: 12px 14px;
-  box-shadow: var(--lg-shadow-card), 0 14px 36px -8px var(--glass-shadow);
-  animation: pillFadeIn 0.15s ease-out;
-}
-
-.info-popover-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-.info-popover-title { font-size: 14px; font-weight: 600; color: var(--text-accent); }
-
-.info-popover-close {
-  width: 24px;
-  height: 24px;
-  border-radius: 16px;
-  border: none;
-  background: var(--bg-tint);
-  color: var(--text-main);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.info-popover-desc { font-size: 13px; line-height: 1.5; color: var(--text-main); }
-
-.info-popover-shortcut {
-  margin-top: 8px;
-  display: inline-block;
-  background: var(--bg-tint);
-  border: 1px solid var(--border-primary);
-  border-radius: 8px;
-  padding: 2px 9px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-accent);
-}
-
 @media (max-width: 920px) {
   .app-shell {
     display: flex;
@@ -2520,28 +2497,4 @@ html[data-mood="partner"] .vani-heart-loader { display: inline-flex; }
   background: var(--lg-btn-hover-fill);
 }
 
-.cfg-avatar-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 8px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(148, 163, 184, 0.22);
-}
-
-.cfg-avatar-preview {
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  object-fit: cover;
-  object-position: center 20%;
-  border: 1px solid var(--glass-rim);
-  box-shadow: 0 4px 12px -4px var(--glass-shadow);
-  flex-shrink: 0;
-}
-
-.cfg-avatar-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
+/* End settings styles */

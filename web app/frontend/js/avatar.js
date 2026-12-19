@@ -75,9 +75,6 @@
       const clean = String(expr || "neutral").trim().toLowerCase();
       currentExpression = EXPRESSION_PRESETS[clean] ? clean : "neutral";
     },
-    setAvatarSrc(customSrc = "") {
-      loadPortraitTexture(customSrc || DEFAULT_AVATAR_SRC);
-    },
     triggerBlinkForTest(progress = 0) {
       window._forcedBlink = progress;
     },

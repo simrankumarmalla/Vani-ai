@@ -121,6 +121,26 @@ async function sendPasswordResetOtpEmail(email, code) {
   return { delivered: false, channel: "console" };
 }
 
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+const ALLOWED_UPLOAD_EXTENSIONS = new Set([
+  ".png", ".jpg", ".jpeg", ".webp", ".gif",
+  ".pdf", ".txt", ".md", ".csv", ".json", ".doc", ".docx",
+]);
+const ALLOWED_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"]);
+const ALLOWED_DOC_MIMES = new Set([
+  "application/pdf",
+  "text/plain",
+  "text/markdown",
+  "text/x-markdown",
+  "text/csv",
+  "application/csv",
+  "application/json",
+  "text/json",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/octet-stream",
+]);
+
 function attachmentValidationError(msg) {
   const err = new Error(msg);
   err.status = 400;
@@ -133,18 +153,24 @@ function validateAttachmentPayload(attachment) {
     throw attachmentValidationError("Invalid attachment payload.");
   }
   const name = String(attachment.name || "attachment").trim().slice(0, 120);
+  const ext = path.extname(name).toLowerCase();
   const mime = String(attachment.mime || attachment.mimeType || "").trim().toLowerCase();
   const dataBase64 = String(attachment.dataBase64 || "").trim();
   if (!dataBase64) throw attachmentValidationError("Attachment payload is empty.");
 
-  if (/\.(svg|html?|js|mjs|cjs|exe|bat|cmd|ps1|sh)$/i.test(name) || mime.includes("svg") || mime.includes("html") || mime.includes("javascript")) {
-    throw attachmentValidationError("Executable or SVG script files are not allowed.");
+  if (
+    /\.(svg|html?|js|mjs|cjs|exe|bat|cmd|ps1|sh|msi|dll|vbs)$/i.test(name) ||
+    mime.includes("svg") ||
+    mime.includes("html") ||
+    mime.includes("javascript")
+  ) {
+    throw attachmentValidationError("Executable or SVG/HTML script files are not allowed.");
   }
 
   const cleanB64 = dataBase64.includes(",") ? dataBase64.split(",").pop() : dataBase64;
-  const approxBytes = Math.floor((cleanB64.length * 3) / 4);
-  if (approxBytes > 5 * 1024 * 1024) {
-    throw attachmentValidationError("Attachment exceeds the 5 MB size limit.");
+  const approxBytes = Buffer.byteLength(cleanB64, "base64");
+  if (approxBytes > MAX_UPLOAD_BYTES) {
+    throw attachmentValidationError("File exceeds the 15 MB upload limit.");
   }
 
   const buf = Buffer.from(cleanB64.slice(0, 64), "base64");
@@ -153,19 +179,24 @@ function validateAttachmentPayload(attachment) {
     throw attachmentValidationError("HTML or SVG script payloads are not allowed.");
   }
 
-  if (mime.startsWith("image/")) {
-    const allowedImgMimes = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp"]);
-    if (!allowedImgMimes.has(mime)) {
-      throw attachmentValidationError("Only PNG, JPEG, and WEBP image uploads are allowed.");
+  if (mime.startsWith("image/") || [".png", ".jpg", ".jpeg", ".webp", ".gif"].includes(ext)) {
+    if (mime && !ALLOWED_IMAGE_MIMES.has(mime)) {
+      throw attachmentValidationError("Only PNG, JPG, JPEG, WEBP, and GIF images are allowed.");
     }
     const isPng = buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
     const isJpeg = buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
     const isWebp = buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP";
-    if (!isPng && !isJpeg && !isWebp) {
-      throw attachmentValidationError("Uploaded file content does not match a valid PNG, JPEG, or WEBP image.");
+    const isGif = buf.length >= 6 && (buf.toString("ascii", 0, 6) === "GIF87a" || buf.toString("ascii", 0, 6) === "GIF89a");
+    if (!isPng && !isJpeg && !isWebp && !isGif) {
+      throw attachmentValidationError("Uploaded image content does not match a valid PNG, JPEG, WEBP, or GIF file.");
     }
+    return { name, mime: mime || "image/png", dataBase64: cleanB64, sizeBytes: approxBytes };
   }
-  return { name, mime, dataBase64: cleanB64 };
+
+  if (!ALLOWED_UPLOAD_EXTENSIONS.has(ext) && !ALLOWED_DOC_MIMES.has(mime)) {
+    throw attachmentValidationError("Unsupported file type. Allowed formats: PNG, JPG, WEBP, GIF, PDF, TXT, MD, CSV, JSON, DOCX.");
+  }
+  return { name, mime: mime || "application/octet-stream", dataBase64: cleanB64, sizeBytes: approxBytes };
 }
 
 function createApp() {
@@ -222,7 +253,7 @@ function createApp() {
   );
 
   app.use(cookieParser());
-  app.use(express.json({ limit: "15mb" }));
+  app.use(express.json({ limit: "25mb" }));
 
   app.use((req, res, next) => {
     // Block exposed dotfiles, local secrets, or schema/backup files
@@ -347,14 +378,14 @@ function createApp() {
 
   async function handleEmailSignup(req, res) {
     try {
-      const email = String(req.body?.email || "").trim().toLowerCase();
+      const emailCheck = auth.validateEmail(req.body?.email || "");
       const password = String(req.body?.password || "");
       const name = String(req.body?.name || "").trim();
-      if (!email) {
-        return res.status(400).json({ ok: false, error: "Please enter your email address." });
+      if (!emailCheck.valid) {
+        return res.status(400).json({ ok: false, error: emailCheck.error });
       }
       const passwordHash = auth.hashPassword(password);
-      const user = await memory.registerEmailUser({ email, passwordHash, name });
+      const user = await memory.registerEmailUser({ email: emailCheck.email, passwordHash, name });
       return await issueUserSession(res, req, user, 201);
     } catch (err) {
       console.error("[Auth Signup Error]", redactSecrets(err?.pgMessage || err?.message || err));
@@ -371,12 +402,15 @@ function createApp() {
 
   app.post("/api/auth/login", authLimiter, async (req, res) => {
     try {
-      const email = String(req.body?.email || "").trim().toLowerCase();
+      const emailCheck = auth.validateEmail(req.body?.email || "");
       const password = String(req.body?.password || "");
-      if (!email || !password) {
-        return res.status(400).json({ ok: false, error: "Email and password are required." });
+      if (!emailCheck.valid) {
+        return res.status(400).json({ ok: false, error: emailCheck.error });
       }
-      const userRow = await memory.findUserByEmail(email);
+      if (!password) {
+        return res.status(400).json({ ok: false, error: "Please enter your password." });
+      }
+      const userRow = await memory.findUserByEmail(emailCheck.email);
       if (!userRow) {
         return res.status(401).json({ ok: false, error: "Invalid email or password." });
       }
@@ -416,10 +450,11 @@ function createApp() {
 
   app.post("/api/auth/forgot-password", authLimiter, async (req, res) => {
     try {
-      const email = String(req.body?.email || "").trim().toLowerCase();
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return res.status(400).json({ ok: false, error: "Please enter a valid email address." });
+      const emailCheck = auth.validateEmail(req.body?.email || "");
+      if (!emailCheck.valid) {
+        return res.status(400).json({ ok: false, error: emailCheck.error });
       }
+      const email = emailCheck.email;
       const userRow = await memory.findUserByEmail(email);
       if (userRow) {
         const code = auth.generateSixDigitOtp();
@@ -443,12 +478,13 @@ function createApp() {
 
   app.post("/api/auth/reset-password", authLimiter, async (req, res) => {
     try {
-      const email = String(req.body?.email || "").trim().toLowerCase();
+      const emailCheck = auth.validateEmail(req.body?.email || "");
       const code = String(req.body?.code || req.body?.otp || "").trim();
       const newPassword = String(req.body?.newPassword || req.body?.password || "");
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return res.status(400).json({ ok: false, error: "Please enter a valid email address." });
+      if (!emailCheck.valid) {
+        return res.status(400).json({ ok: false, error: emailCheck.error });
       }
+      const email = emailCheck.email;
       if (!/^\d{6}$/.test(code)) {
         return res.status(400).json({ ok: false, error: "Please enter the 6-digit verification code." });
       }
@@ -620,6 +656,8 @@ function createApp() {
         mood: themeMood,
         modeId: result.activeMode?.id || requestedMode,
         activeMode: result.activeMode || null,
+        memorySaved: Boolean(result.memorySaved),
+        savedMemories: result.savedMemories || [],
       });
     } catch (err) {
       return res.status(err?.status || 500).json({ ok: false, error: redactSecrets(err.message || "Chat error") });

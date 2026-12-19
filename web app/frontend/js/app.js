@@ -7,6 +7,44 @@
     return `${API_BASE}${route}`;
   }
 
+  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  function normalizeEmailAddress(raw = "") {
+    return String(raw || "")
+      .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .trim()
+      .toLowerCase();
+  }
+  function validateEmailInput(raw = "") {
+    const email = normalizeEmailAddress(raw);
+    if (!email) {
+      return { valid: false, email: "", error: "Please enter your email address." };
+    }
+    const atIdx = email.indexOf("@");
+    if (atIdx <= 0) {
+      return {
+        valid: false,
+        email,
+        error: "Please enter a valid email address with '@' (for example: name@gmail.com).",
+      };
+    }
+    const domainPart = email.slice(atIdx + 1);
+    if (!domainPart.includes(".")) {
+      return {
+        valid: false,
+        email,
+        error: "Please include a domain ending like .com or .in in your email (for example: name@gmail.com).",
+      };
+    }
+    if (!EMAIL_REGEX.test(email)) {
+      return {
+        valid: false,
+        email,
+        error: "Please enter a valid email address (for example: name@gmail.com).",
+      };
+    }
+    return { valid: true, email, error: "" };
+  }
+
   let sessionBearerToken = "";
   let currentUser = null;
   let userConfig = null;
@@ -103,7 +141,6 @@
   // DOM References
   const brandStatus = $("brandStatus");
   const avatarStateLabel = $("avatarStateLabel");
-  const pillPing = $("pillPing");
   const pillVoice = $("pillVoice");
   const pillCloud = $("pillCloud");
   const pillBattery = $("pillBattery");
@@ -180,10 +217,6 @@
   const cfgSaveFeedback = $("cfgSaveFeedback");
   const btnCfgReset = $("btnCfgReset");
   const btnCfgSave = $("btnCfgSave");
-  const cfgAvatarPreview = $("cfgAvatarPreview");
-  const cfgAvatarFileInput = $("cfgAvatarFileInput");
-  const btnCfgAvatarUpload = $("btnCfgAvatarUpload");
-  const btnCfgAvatarReset = $("btnCfgAvatarReset");
 
   const onboardingModal = $("onboardingModal");
   const onbStepIndicator = $("onbStepIndicator");
@@ -344,6 +377,26 @@
     return String(userConfig?.agent_name || "VANI").trim() || "VANI";
   }
 
+  function getPersonalizedFirstName(user = currentUser, config = userConfig) {
+    const rawName = String(config?.user_nickname || user?.name || "").trim();
+    if (rawName) {
+      const firstWord = rawName.split(/\s+/)[0].replace(/[^a-zA-Z0-9\u00C0-\u024F'-]/g, "");
+      if (firstWord) return firstWord.charAt(0).toUpperCase() + firstWord.slice(1);
+    }
+    const email = String(user?.email || "").trim();
+    if (email && email.includes("@")) {
+      const prefix = email.split("@")[0].split(/[._+\-\s]+/).find(Boolean) || "";
+      if (prefix) return prefix.charAt(0).toUpperCase() + prefix.slice(1);
+    }
+    return "";
+  }
+
+  function applyPersonalizedPlaceholder(user = currentUser, config = userConfig) {
+    if (!entryMsg) return;
+    const firstName = getPersonalizedFirstName(user, config);
+    entryMsg.placeholder = firstName ? `I am waiting for you, ${firstName}.` : "I am waiting for you.";
+  }
+
   function getUserDisplayName() {
     const nick = String(userConfig?.user_nickname || "").trim();
     if (nick) return nick;
@@ -381,6 +434,7 @@
     if (entryMsg) entryMsg.disabled = false;
     if (btnSend) {
       btnSend.dataset.mode = busy ? "stop" : "send";
+      btnSend.dataset.tooltip = busy ? "Stop" : "Send";
       btnSend.setAttribute("aria-label", busy ? "Stop response" : "Send Message");
       btnSend.classList.toggle("is-stop-mode", busy);
       btnSend.innerHTML = busy ? SVG_ICONS.stop : SVG_ICONS.sendArrow;
@@ -388,21 +442,21 @@
   }
 
   function updateVoicePill() {
+    const muteTip = isMuted ? "Unmute Voice" : "Mute Voice";
+    if (btnVoiceToggle) btnVoiceToggle.dataset.tooltip = muteTip;
     if (!pillVoice) return;
     pillVoice.classList.remove("pill-off");
+    pillVoice.dataset.tooltip = muteTip;
+    pillVoice.removeAttribute("title");
     if (isMuted) {
       pillVoice.textContent = "Voice Off";
       pillVoice.classList.add("pill-off");
-      pillVoice.title = "Voice output muted — click to enable";
     } else if (isSpeechPaused && (currentAudio || isVoicePlaybackActive)) {
       pillVoice.textContent = "Paused";
-      pillVoice.title = "Speech paused — click to mute/unmute voice output";
     } else if (isSpeakingState || (currentAudio && !currentAudio.paused && !currentAudio.ended)) {
       pillVoice.textContent = "Speaking";
-      pillVoice.title = "Speaking live — click to mute voice output";
     } else {
       pillVoice.textContent = "Voice On";
-      pillVoice.title = "Voice ready — click to mute voice output";
     }
   }
 
@@ -742,7 +796,10 @@
     }
     setSpeakingActiveState(false);
     window.vaniAvatar?.setExpression?.(currentMood === "partner" ? "warm" : "focused");
-    if (btnStopSpeaking) btnStopSpeaking.innerHTML = SVG_ICONS.pause;
+    if (btnStopSpeaking) {
+      btnStopSpeaking.innerHTML = SVG_ICONS.pause;
+      btnStopSpeaking.dataset.tooltip = "Pause";
+    }
     if (activeSpeechResolve) {
       const done = activeSpeechResolve;
       activeSpeechResolve = null;
@@ -1064,6 +1121,7 @@
         return;
       }
       addChatBubble(getAgentName(), reply, true, turnModeId, { actions });
+      if (data.memorySaved) refreshMemories().catch(() => {});
       if (actions.length) executeBrowserActions(actions);
       if (data.timer) handleWebStudyTimer(data.timer);
       if (!isMuted && (data.audioBase64 || data.audioFallback || reply)) {
@@ -1098,17 +1156,57 @@
     }
   });
 
-  // Attachment & Clipboard Paste
+  // Attachment & Direct Clipboard Paste (Up to 15 MB)
+  const MAX_CLIENT_UPLOAD_BYTES = 15 * 1024 * 1024;
+  const ALLOWED_CLIENT_EXTENSIONS = new Set([
+    ".png", ".jpg", ".jpeg", ".webp", ".gif",
+    ".pdf", ".txt", ".md", ".csv", ".json", ".doc", ".docx",
+  ]);
+  const BLOCKED_SCRIPT_EXT_RE = /\.(svg|html?|js|mjs|cjs|exe|bat|cmd|ps1|sh|msi|dll|vbs)$/i;
+
+  function formatUploadSize(bytes = 0) {
+    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${bytes} B`;
+  }
+
+  function showUploadWarning(msg) {
+    const modeId = getActiveMode().id;
+    addChatBubble(getAgentName(), msg, true, modeId);
+  }
+
   function attachFileObject(file) {
-    if (!file || file.size > 5 * 1024 * 1024) return;
+    if (!file) return false;
+    const rawName = String(file.name || "pasted-image.png").trim();
+    const ext = rawName.includes(".") ? `.${rawName.split(".").pop().toLowerCase()}` : "";
+    const mime = String(file.type || "").toLowerCase();
+
+    if (BLOCKED_SCRIPT_EXT_RE.test(rawName) || mime.includes("svg") || mime.includes("html") || mime.includes("javascript")) {
+      showUploadWarning("For security, executable, SVG, or HTML script files cannot be uploaded.");
+      return false;
+    }
+    if (file.size > MAX_CLIENT_UPLOAD_BYTES) {
+      showUploadWarning(`File "${rawName}" is ${formatUploadSize(file.size)}. Maximum allowed upload size is 15 MB.`);
+      return false;
+    }
+    if (ext && !ALLOWED_CLIENT_EXTENSIONS.has(ext) && !mime.startsWith("image/") && !mime.startsWith("text/")) {
+      showUploadWarning(`Unsupported file type (${ext || mime}). Allowed formats: PNG, JPG, WEBP, GIF, PDF, TXT, MD, CSV, JSON, DOCX.`);
+      return false;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       const res = String(reader.result || "");
       const b64 = res.includes(",") ? res.split(",")[1] : "";
       if (!b64) return;
-      attachedFile = { name: file.name || "pasted-image.png", mime: file.type, dataBase64: b64 };
-      attachChipName.textContent = attachedFile.name;
-      if (file.type.startsWith("image/")) {
+      attachedFile = {
+        name: rawName,
+        mime: mime || "application/octet-stream",
+        dataBase64: b64,
+        sizeBytes: file.size,
+      };
+      attachChipName.textContent = `${attachedFile.name} (${formatUploadSize(file.size)})`;
+      if (mime.startsWith("image/") || [".png", ".jpg", ".jpeg", ".webp", ".gif"].includes(ext)) {
         attachThumb.src = res;
         attachThumb.classList.remove("hidden");
       } else {
@@ -1117,7 +1215,9 @@
       attachChip.classList.remove("hidden");
     };
     reader.readAsDataURL(file);
+    return true;
   }
+
   btnUpload.addEventListener("click", () => filePicker.click());
   filePicker.addEventListener("change", () => {
     if (filePicker.files?.[0]) attachFileObject(filePicker.files[0]);
@@ -1128,14 +1228,27 @@
     attachChip.classList.add("hidden");
   });
   entryMsg.addEventListener("paste", (e) => {
-    const items = e.clipboardData?.items || [];
-    for (const item of items) {
-      if (item.kind === "file" && item.type.startsWith("image/")) {
-        e.preventDefault();
-        attachFileObject(item.getAsFile());
-        return;
+    const cd = e.clipboardData;
+    if (!cd) return;
+    const files = [];
+    if (cd.files && cd.files.length > 0) {
+      for (const f of cd.files) files.push(f);
+    } else if (cd.items && cd.items.length > 0) {
+      for (const item of cd.items) {
+        if (item.kind === "file") {
+          const f = item.getAsFile();
+          if (f) files.push(f);
+        }
       }
     }
+    const targetFile = files.find((f) => f && f.size > 0);
+    if (!targetFile) return; // Plain text / multi-line code pastes directly into textarea natively
+
+    const hasPlainText = Boolean(String(cd.getData?.("text/plain") || "").trim());
+    if (!hasPlainText) {
+      e.preventDefault();
+    }
+    attachFileObject(targetFile);
   });
 
   // Dual visualizer + Voice Toggle + Pause/Resume
@@ -1159,12 +1272,14 @@
         isSpeechPaused = true;
         try { window.speechSynthesis.pause(); } catch {}
         btnStopSpeaking.innerHTML = SVG_ICONS.play;
+        btnStopSpeaking.dataset.tooltip = "Resume";
         window.VaniLipSync?.stop();
         setSpeakingActiveState(false);
       } else if (isSpeechPaused) {
         isSpeechPaused = false;
         try { window.speechSynthesis.resume(); } catch {}
         btnStopSpeaking.innerHTML = SVG_ICONS.pause;
+        btnStopSpeaking.dataset.tooltip = "Pause";
         setSpeakingActiveState(true);
       }
       updateVoicePill();
@@ -1175,11 +1290,13 @@
       isSpeechPaused = true;
       currentAudio.pause();
       btnStopSpeaking.innerHTML = SVG_ICONS.play;
+      btnStopSpeaking.dataset.tooltip = "Resume";
       setSpeakingActiveState(false);
     } else {
       isSpeechPaused = false;
       currentAudio.play().catch(() => {});
       btnStopSpeaking.innerHTML = SVG_ICONS.pause;
+      btnStopSpeaking.dataset.tooltip = "Pause";
       setSpeakingActiveState(true);
     }
     updateVoicePill();
@@ -1429,6 +1546,7 @@
       link.href = safeHref;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
+      link.dataset.tooltip = app.name || "Open App";
       link.innerHTML = `<svg class="quick-app-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`;
       const nameSpan = document.createElement("span");
       nameSpan.className = "quick-app-name";
@@ -1473,6 +1591,7 @@
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "auth-btn-secondary proactive-btn";
+      delBtn.dataset.tooltip = "Remove";
       delBtn.textContent = "Remove";
       delBtn.disabled = modesDraft.length <= 1;
       delBtn.addEventListener("click", () => {
@@ -1534,6 +1653,7 @@
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "auth-btn-secondary proactive-btn";
+      delBtn.dataset.tooltip = "Remove";
       delBtn.textContent = "Remove";
       delBtn.addEventListener("click", () => {
         appsDraft.splice(idx, 1);
@@ -1667,64 +1787,6 @@
     }
   });
 
-  function getCustomAvatarStorageKey(user = currentUser) {
-    return user?.id ? `vani_custom_avatar_${user.id}` : "";
-  }
-
-  function applyCustomAvatarForUser(user = currentUser) {
-    const key = getCustomAvatarStorageKey(user);
-    let saved = "";
-    if (key) {
-      try { saved = localStorage.getItem(key) || ""; } catch {}
-    }
-    const targetSrc = saved || "./assets/vani-avatar.png?v=20261218";
-    window.vaniAvatar?.setAvatarSrc?.(saved || "");
-    if (cfgAvatarPreview) cfgAvatarPreview.src = targetSrc;
-  }
-
-  btnCfgAvatarUpload?.addEventListener("click", () => {
-    if (cfgAvatarFileInput) {
-      cfgAvatarFileInput.value = "";
-      cfgAvatarFileInput.click();
-    }
-  });
-
-  cfgAvatarFileInput?.addEventListener("change", () => {
-    const file = cfgAvatarFileInput.files?.[0];
-    if (!file) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-      if (cfgSaveFeedback) cfgSaveFeedback.textContent = "Only PNG, JPEG, or WEBP portraits are allowed.";
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      if (cfgSaveFeedback) cfgSaveFeedback.textContent = "Avatar image must be 5 MB or smaller.";
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || "");
-      if (!/^data:image\/(png|jpeg|webp);base64,/i.test(dataUrl)) return;
-      const key = getCustomAvatarStorageKey();
-      if (key) {
-        try { localStorage.setItem(key, dataUrl); } catch {}
-      }
-      window.vaniAvatar?.setAvatarSrc?.(dataUrl);
-      if (cfgAvatarPreview) cfgAvatarPreview.src = dataUrl;
-      if (cfgSaveFeedback) cfgSaveFeedback.textContent = "Custom avatar updated cleanly!";
-    };
-    reader.readAsDataURL(file);
-  });
-
-  btnCfgAvatarReset?.addEventListener("click", () => {
-    const key = getCustomAvatarStorageKey();
-    if (key) {
-      try { localStorage.removeItem(key); } catch {}
-    }
-    window.vaniAvatar?.setAvatarSrc?.("");
-    if (cfgAvatarPreview) cfgAvatarPreview.src = "./assets/vani-avatar.png?v=20261218";
-    if (cfgSaveFeedback) cfgSaveFeedback.textContent = "Restored default Vani portrait.";
-  });
-
   btnDeleteAccount?.addEventListener("click", () => {
     if (delAccErrorMsg) {
       delAccErrorMsg.textContent = "";
@@ -1754,14 +1816,11 @@
       settingsModal?.classList.add("hidden");
       stopAllResponseActivity();
       sessionBearerToken = "";
-      const key = getCustomAvatarStorageKey();
-      if (key) {
-        try { localStorage.removeItem(key); } catch {}
-      }
       currentUser = null;
       cachedMemories = [];
       modeChats = {};
       userConfig = null;
+      applyPersonalizedPlaceholder(null, null);
       showGoogleLogin("Your account and personal data have been permanently deleted.", { isSuccess: true, defaultToSignUp: true });
     } catch (err) {
       if (delAccErrorMsg) {
@@ -1949,13 +2008,10 @@
     activeModeIndex = preservedIdx >= 0 ? preservedIdx : 0;
 
     const agentName = getAgentName();
-    const nick = String(config.user_nickname || "").trim();
     document.title = `${agentName} — Personal Assistant Agent`;
     setVaniStatus(thinkingCount > 0 ? "Thinking..." : "Online");
     if (thinkingTextEl) thinkingTextEl.textContent = `${agentName} is thinking...`;
-    if (entryMsg) {
-      entryMsg.placeholder = nick ? `I am waiting for you, ${nick}.` : "I am waiting for you.";
-    }
+    applyPersonalizedPlaceholder(currentUser, config);
     if (!isVoicePlaybackActive) renderCaptions([], 0);
     renderQuickAppsGrid(config.quick_apps || []);
     applyActiveModeState(activeModeIndex, { morph: false });
@@ -2006,6 +2062,7 @@
       const editBtn = document.createElement("button");
       editBtn.type = "button";
       editBtn.className = "auth-btn-secondary proactive-btn";
+      editBtn.dataset.tooltip = editingMemoryId === mem.id ? "Cancel" : "Edit";
       editBtn.textContent = editingMemoryId === mem.id ? "Cancel" : "Edit";
       editBtn.onclick = () => {
         editingMemoryId = editingMemoryId === mem.id ? null : mem.id;
@@ -2015,6 +2072,7 @@
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "auth-btn-secondary proactive-btn";
+      delBtn.dataset.tooltip = "Delete";
       delBtn.textContent = "Delete";
       delBtn.onclick = async () => {
         const snapshot = [...cachedMemories];
@@ -2062,6 +2120,7 @@
         const saveEditBtn = document.createElement("button");
         saveEditBtn.type = "button";
         saveEditBtn.className = "auth-btn-primary proactive-btn";
+        saveEditBtn.dataset.tooltip = "Save Changes";
         saveEditBtn.textContent = "Save Changes";
         saveEditBtn.onclick = async () => {
           const updatedText = txt.value.trim();
@@ -2188,6 +2247,7 @@
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "auth-btn-secondary proactive-btn";
+      delBtn.dataset.tooltip = "Delete";
       delBtn.textContent = "Delete";
       delBtn.onclick = async () => {
         const r = await authFetch(`/api/goals/${encodeURIComponent(g.id)}`, { method: "DELETE" });
@@ -2225,6 +2285,7 @@
       const logBtn = document.createElement("button");
       logBtn.type = "button";
       logBtn.className = "auth-btn-primary proactive-btn";
+      logBtn.dataset.tooltip = "Log Progress";
       logBtn.textContent = "Log & Adapt";
       logBtn.onclick = async () => {
         const r = await authFetch(`/api/goals/${encodeURIComponent(g.id)}/progress`, {
@@ -2314,6 +2375,7 @@
           const acc = document.createElement("button");
           acc.type = "button";
           acc.className = "auth-btn-primary proactive-btn";
+          acc.dataset.tooltip = "Accept Plan";
           acc.textContent = "Accept Plan";
           acc.onclick = async () => {
             await authFetch(`/api/suggestions/${encodeURIComponent(s.id)}/respond`, {
@@ -2326,6 +2388,7 @@
           const dis = document.createElement("button");
           dis.type = "button";
           dis.className = "auth-btn-secondary proactive-btn";
+          dis.dataset.tooltip = "Dismiss";
           dis.textContent = "Dismiss";
           dis.onclick = async () => {
             await authFetch(`/api/suggestions/${encodeURIComponent(s.id)}/respond`, {
@@ -2460,6 +2523,9 @@
     } else if (btnAuthSubmit) {
       btnAuthSubmit.textContent = isRegisterAuthMode ? "Create Account" : "Sign In";
     }
+    if (btnAuthSubmit) {
+      btnAuthSubmit.dataset.tooltip = isRegisterAuthMode ? "Create Account" : "Sign In";
+    }
     if (btnAuthSwitchHint) {
       btnAuthSwitchHint.textContent = isRegisterAuthMode
         ? "Already have an account? Sign In"
@@ -2536,11 +2602,12 @@
   });
 
   btnSendResetOtp?.addEventListener("click", async () => {
-    const email = String(forgotEmailInput?.value || "").trim().toLowerCase();
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      showAuthError("Please enter a valid email address.");
+    const emailCheck = validateEmailInput(forgotEmailInput?.value || "");
+    if (!emailCheck.valid) {
+      showAuthError(emailCheck.error);
       return;
     }
+    const email = emailCheck.email;
     setButtonLoading(btnSendResetOtp, forgotSendSpinner, true);
     try {
       const res = await authFetch("/api/auth/forgot-password", {
@@ -2564,14 +2631,15 @@
   });
 
   btnConfirmResetPass?.addEventListener("click", async () => {
-    const email = String(forgotEmailInput?.value || "").trim().toLowerCase();
+    const emailCheck = validateEmailInput(forgotEmailInput?.value || "");
     const code = String(resetOtpInput?.value || "").trim();
     const newPassword = String(resetNewPassInput?.value || "");
     const confirmPassword = String(resetConfirmPassInput?.value || "");
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      showAuthError("Please enter a valid email address.");
+    if (!emailCheck.valid) {
+      showAuthError(emailCheck.error);
       return;
     }
+    const email = emailCheck.email;
     if (!/^\d{6}$/.test(code)) {
       showAuthError("Please enter the 6-digit verification code.");
       return;
@@ -2608,14 +2676,15 @@
 
   emailAuthForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const email = String(authEmailInput?.value || "").trim().toLowerCase();
+    const emailCheck = validateEmailInput(authEmailInput?.value || "");
     const password = String(authPasswordInput?.value || "");
     const confirmPassword = String(authPasswordConfirmInput?.value || "");
     const name = String(authNameInput?.value || "").trim();
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      showAuthError("Please enter a valid email address.");
+    if (!emailCheck.valid) {
+      showAuthError(emailCheck.error);
       return;
     }
+    const email = emailCheck.email;
     if (!password) {
       showAuthError("Please enter your password.");
       return;
@@ -2679,7 +2748,7 @@
     googleLoginOverlay.classList.add("hidden");
     showAuthError("");
     showAuthSuccess("");
-    applyCustomAvatarForUser(user);
+    applyPersonalizedPlaceholder(user, null);
     window.vaniAvatar?.setExpression?.(currentMood === "partner" ? "warm" : "focused");
 
     if (menuUserProfile && user) {
@@ -2828,57 +2897,18 @@
     showGoogleLogin("Signed out cleanly.", { isSuccess: true, defaultToSignUp: false });
   });
 
-  // Telemetry, Warmup + Rolling 3-Ping RTT (10s), Real Sync Status, Voice & Battery Pills
-  const pingSamples = [];
-  let pingWarmedUp = false;
-
-  function applyPingUi(avgMs, online = true) {
-    if (!pillPing) return;
-    pillPing.classList.remove("ping-good", "ping-mid", "ping-bad");
-    if (!online || avgMs === null || !Number.isFinite(avgMs)) {
-      pillPing.textContent = "Offline";
-      pillPing.classList.add("ping-bad");
-      return;
+  // Real Sync Status, Voice, Battery Pills & Hover Tooltip Viewport Clamp
+  document.addEventListener("mouseover", (e) => {
+    const target = e.target?.closest?.("[data-tooltip]");
+    if (!target || target.dataset.tooltipPos === "left") return;
+    const rect = target.getBoundingClientRect();
+    if (rect.top < 46 && target.dataset.tooltipPos !== "bottom") {
+      target.dataset.tooltipPos = "bottom";
     }
-    const ms = Math.max(1, Math.round(avgMs));
-    pillPing.textContent = `${ms} ms`;
-    if (ms < 150) pillPing.classList.add("ping-good");
-    else if (ms < 400) pillPing.classList.add("ping-mid");
-    else pillPing.classList.add("ping-bad");
-  }
-
-  async function warmupPingOnce() {
-    if (pingWarmedUp) return;
-    pingWarmedUp = true;
-    try {
-      await fetch(apiUrl("/api/ping"), { cache: "no-store", credentials: "include" });
-    } catch {}
-  }
-
-  async function measureLivePing() {
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      applyPingUi(null, false);
-      renderSyncPill("offline");
-      return null;
+    if (rect.right > window.innerWidth - 90 && !target.dataset.tooltipAlign) {
+      target.dataset.tooltipAlign = "right";
     }
-    await warmupPingOnce();
-    const t0 = performance.now();
-    try {
-      const res = await fetch(apiUrl("/api/ping"), { cache: "no-store", credentials: "include" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const rtt = Math.max(1, Math.round(performance.now() - t0));
-      pingSamples.push(rtt);
-      if (pingSamples.length > 3) pingSamples.shift();
-      const avg = Math.round(pingSamples.reduce((a, b) => a + b, 0) / pingSamples.length);
-      applyPingUi(avg, true);
-      if (syncInFlightCount === 0 && lastSyncOk) renderSyncPill("synced");
-      return avg;
-    } catch {
-      applyPingUi(null, false);
-      renderSyncPill("offline");
-      return null;
-    }
-  }
+  });
 
   async function checkBackendHealthAndRetry() {
     renderSyncPill("syncing");
@@ -2902,11 +2932,9 @@
     checkBackendHealthAndRetry();
   });
   window.addEventListener("online", () => {
-    measureLivePing();
     checkBackendHealthAndRetry();
   });
   window.addEventListener("offline", () => {
-    applyPingUi(null, false);
     renderSyncPill("offline");
   });
 
@@ -2914,16 +2942,17 @@
     if (!pillBattery) return;
     if (!batObj || typeof batObj.level !== "number" || !Number.isFinite(batObj.level)) {
       pillBattery.textContent = "AC";
-      pillBattery.title = "Power: AC / Wall";
+      pillBattery.dataset.tooltip = "Power";
+      pillBattery.removeAttribute("title");
       return;
     }
     const pct = Math.max(0, Math.min(100, Math.round(batObj.level * 100)));
+    pillBattery.dataset.tooltip = "Power";
+    pillBattery.removeAttribute("title");
     if (batObj.charging) {
       pillBattery.textContent = pct >= 99 ? "AC" : `⚡ ${pct}%`;
-      pillBattery.title = `Charging (${pct}%)`;
     } else {
       pillBattery.textContent = `${pct}%`;
-      pillBattery.title = `On Battery (${pct}%)`;
     }
   }
 
@@ -2948,17 +2977,15 @@
       onboardingOpen: Boolean(onboardingModal && !onboardingModal.classList.contains("hidden")),
       isMuted,
       isVoicePlaybackActive,
-      pingSamples: [...pingSamples],
     }),
     getPillStates: () => ({
-      pingText: pillPing?.textContent || "",
-      pingClass: pillPing?.className || "",
       voiceText: pillVoice?.textContent || "",
       syncText: pillCloud?.textContent || "",
       batteryText: pillBattery?.textContent || "",
       moodText: btnMood?.textContent?.trim() || "",
     }),
-    measureLivePing,
+    validateEmailInput,
+    getPersonalizedFirstName,
     updateVoicePill,
     toggleVoiceOutput,
     playVoiceReply,
@@ -2984,9 +3011,6 @@
     updateVoicePill();
     updateLiveTranscriptUi(0);
     trackAnalyticsEvent("page_view");
-    await warmupPingOnce();
-    measureLivePing();
-    setInterval(measureLivePing, 10000);
     await initGoogleButton();
     try {
       const meRes = await apiFetch("/api/auth/me");

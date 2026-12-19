@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VANI — Personal Assistant Agent</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-  <link rel="stylesheet" href="/css/style.css?v=20261218c" />
+  <link rel="stylesheet" href="/css/style.css?v=20261219c" />
   <script src="/config.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -23,16 +23,15 @@
         </div>
 
         <div class="status-pills" id="rightStatusBar" aria-label="System Status and Controls">
-          <button type="button" class="icon-btn mode-switch-pill" id="btnMood" data-tip="mood" aria-label="Mode Switcher">
+          <button type="button" class="icon-btn mode-switch-pill" id="btnMood" data-tooltip="Switch Mode" data-tooltip-pos="bottom" aria-label="Mode Switcher">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
             <span class="mood-btn-label" id="moodBtnLabel">Study</span>
           </button>
-          <span class="pill ping-pill" id="pillPing" data-tip="pillPing">Ping -- ms</span>
-          <span class="pill" id="pillVoice" data-tip="pillVoice">Voice On</span>
-          <span class="pill" id="pillCloud" data-tip="pillCloud">Synced</span>
-          <span class="pill" id="pillBattery" data-tip="pillBattery">--%</span>
+          <button type="button" class="pill" id="pillVoice" data-tooltip="Mute Voice" data-tooltip-pos="bottom">Voice On</button>
+          <button type="button" class="pill" id="pillCloud" data-tooltip="Sync Status" data-tooltip-pos="bottom">Synced</button>
+          <span class="pill" id="pillBattery" data-tooltip="Power" data-tooltip-pos="bottom">--%</span>
           <div class="top-menu-wrap" id="topMenuWrap">
-            <button type="button" class="icon-btn" id="btnTopMenu" data-tip="topMenu" aria-label="More Options" aria-expanded="false" aria-haspopup="menu">
+            <button type="button" class="icon-btn" id="btnTopMenu" data-tooltip="More Options" data-tooltip-pos="bottom" data-tooltip-align="right" aria-label="More Options" aria-expanded="false" aria-haspopup="menu">
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.85"/><circle cx="12" cy="12" r="1.85"/><circle cx="12" cy="19" r="1.85"/></svg>
             </button>
             <div class="top-menu-dropdown hidden" id="topMenuPopover" role="menu" aria-label="Workspace Menu">
@@ -43,23 +42,23 @@
                   <div class="menu-user-email" id="menuUserEmail"></div>
                 </div>
               </div>
-              <button type="button" class="top-menu-item" id="btnOpenConfigSettings" role="menuitem" data-tip="agentSettings" aria-label="Settings">
+              <button type="button" class="top-menu-item" id="btnOpenConfigSettings" role="menuitem" data-tooltip="Settings" data-tooltip-pos="left" aria-label="Settings">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
                 <span>Settings</span>
               </button>
-              <button type="button" class="top-menu-item" id="btnSettings" role="menuitem" data-tip="settings" aria-label="Memory">
+              <button type="button" class="top-menu-item" id="btnSettings" role="menuitem" data-tooltip="Memory" data-tooltip-pos="left" aria-label="Memory">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
                 <span>Memory</span>
               </button>
-              <button type="button" class="top-menu-item" id="btnOpenGoalsMenu" role="menuitem" aria-label="Goals and Progress">
+              <button type="button" class="top-menu-item" id="btnOpenGoalsMenu" role="menuitem" data-tooltip="Goals" data-tooltip-pos="left" aria-label="Goals and Progress">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
                 <span>Goals &amp; Plans</span>
               </button>
-              <button type="button" class="top-menu-item" id="btnQuickApps" role="menuitem" data-tip="quickApps" aria-label="Quick Apps">
+              <button type="button" class="top-menu-item" id="btnQuickApps" role="menuitem" data-tooltip="Quick Apps" data-tooltip-pos="left" aria-label="Quick Apps">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg>
                 <span>Quick Apps</span>
               </button>
-              <button type="button" class="top-menu-item" id="btnHeaderLogout" role="menuitem" aria-label="Sign Out">
+              <button type="button" class="top-menu-item" id="btnHeaderLogout" role="menuitem" data-tooltip="Sign Out" data-tooltip-pos="left" aria-label="Sign Out">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
                 <span>Sign Out</span>
               </button>
@@ -116,7 +115,7 @@
               <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
               <span class="viz-bar"></span><span class="viz-bar"></span><span class="viz-bar"></span>
             </div>
-            <button type="button" class="icon-btn compact-stop-btn" id="btnStopSpeaking" data-tip="stopSpeaking" aria-label="Pause Speaking">
+            <button type="button" class="icon-btn compact-stop-btn" id="btnStopSpeaking" data-tooltip="Pause" aria-label="Pause Speaking">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
             </button>
           </div>
@@ -169,31 +168,31 @@
         <div class="attach-chip hidden" id="attachChip">
           <img id="attachThumb" class="attach-thumb hidden" alt="Attached image preview" />
           <span id="attachChipName">Attached file</span>
-          <button type="button" class="icon-btn mini-btn" id="btnRemoveAttach" data-tip="removeAttach" aria-label="Remove Attachment">
+          <button type="button" class="icon-btn mini-btn" id="btnRemoveAttach" data-tooltip="Remove" aria-label="Remove Attachment">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
         </div>
-        <input type="file" id="filePicker" class="sr-only-input" accept=".txt,.md,.js,.py,.html,.css,.json,.pdf,.png,.jpg,.jpeg,.webp" />
+        <input type="file" id="filePicker" class="sr-only-input" accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.md,.csv,.json,.doc,.docx" />
         <textarea
           id="entryMsg"
           class="msg-input msg-textarea"
           rows="8"
-          placeholder="I am waiting for you, my sweet Simran."
+          placeholder="I am waiting for you."
           autocomplete="off"
         ></textarea>
 
         <div class="input-actions-row">
           <div class="input-actions-left">
-            <button type="button" class="icon-btn" id="btnUpload" data-tip="upload" aria-label="Upload File">
+            <button type="button" class="icon-btn" id="btnUpload" data-tooltip="Upload File" aria-label="Upload File">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
             </button>
 
-            <button type="button" class="icon-btn" id="btnVoiceToggle" data-tip="voiceToggle" aria-label="Voice Output">
+            <button type="button" class="icon-btn" id="btnVoiceToggle" data-tooltip="Mute Voice" aria-label="Voice Output">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
             </button>
           </div>
 
-          <button type="button" class="icon-btn accent" id="btnSend" data-tip="send" aria-label="Send Message">
+          <button type="button" class="icon-btn accent" id="btnSend" data-tooltip="Send" data-tooltip-align="right" aria-label="Send Message">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
           </button>
         </div>
@@ -209,11 +208,11 @@
           <h3>Quick Apps</h3>
         </div>
         <div class="modal-header-actions">
-          <button type="button" class="quick-open-all-btn" id="btnOpenAllQuickApps" aria-label="Open All Quick Apps">
+          <button type="button" class="quick-open-all-btn" id="btnOpenAllQuickApps" data-tooltip="Open All" aria-label="Open All Quick Apps">
             <span>Open All</span>
           </button>
-          <button type="button" class="auth-btn-secondary proactive-btn" id="btnQuickAppsEdit" aria-label="Edit Quick Apps">Edit Apps</button>
-          <button type="button" class="icon-btn mini-btn" data-close="quickAppsModal" aria-label="Close">
+          <button type="button" class="auth-btn-secondary proactive-btn" id="btnQuickAppsEdit" data-tooltip="Edit Apps" aria-label="Edit Quick Apps">Edit Apps</button>
+          <button type="button" class="icon-btn mini-btn" data-close="quickAppsModal" data-tooltip="Close" data-tooltip-align="right" aria-label="Close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
         </div>
@@ -229,22 +228,22 @@
     <div class="modal-card large-modal">
       <div class="modal-header">
         <h3>Agent Settings, Memory &amp; Goals</h3>
-        <button type="button" class="icon-btn mini-btn" data-close="settingsModal" aria-label="Close">
+        <button type="button" class="icon-btn mini-btn" data-close="settingsModal" data-tooltip="Close" data-tooltip-align="right" aria-label="Close">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
 
       <div class="modal-tabs-icons">
-        <button type="button" class="icon-btn accent" id="tabBtnMemories" aria-label="Memory Manager">
+        <button type="button" class="icon-btn accent" id="tabBtnMemories" data-tooltip="Memory" aria-label="Memory Manager">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
         </button>
-        <button type="button" class="icon-btn" id="tabBtnGoals" aria-label="Goals and Progress">
+        <button type="button" class="icon-btn" id="tabBtnGoals" data-tooltip="Goals" aria-label="Goals and Progress">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>
         </button>
-        <button type="button" class="icon-btn" id="tabBtnProactive" aria-label="Proactive Plans">
+        <button type="button" class="icon-btn" id="tabBtnProactive" data-tooltip="Plans" aria-label="Proactive Plans">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>
         </button>
-        <button type="button" class="icon-btn" id="tabBtnAgentSettings" aria-label="Personalize Settings">
+        <button type="button" class="icon-btn" id="tabBtnAgentSettings" data-tooltip="Settings" aria-label="Personalize Settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
         </button>
         <span class="modal-tab-caption" id="modalTabCaption">Memory Manager</span>
@@ -273,7 +272,7 @@
             <option value="progress">Progress</option>
           </select>
           <input type="text" id="entryNewMem" class="msg-input" placeholder="Save a goal, preference, habit, or personal detail..." />
-          <button type="button" class="icon-btn accent" id="btnSaveMem" aria-label="Save Memory">
+          <button type="button" class="icon-btn accent" id="btnSaveMem" data-tooltip="Save Memory" aria-label="Save Memory">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           </button>
         </div>
@@ -296,7 +295,7 @@
               <option value="productivity">Productivity</option>
             </select>
             <input type="date" id="goalDateInput" class="msg-input" aria-label="Target date" />
-            <button type="button" class="auth-btn-primary" id="btnCreateGoal">Add Goal</button>
+            <button type="button" class="auth-btn-primary" id="btnCreateGoal" data-tooltip="Add Goal">Add Goal</button>
           </div>
         </div>
         <div id="goalsList" class="goals-list"></div>
@@ -306,7 +305,7 @@
       <div class="modal-tab-body hidden" id="tabBodyProactive">
         <div class="sec-btn-row" style="justify-content: space-between; align-items: center; margin-bottom: 10px;">
           <span class="sec-feedback" style="margin: 0;">Proactive daily plans &amp; habit check-ins based on your goals.</span>
-          <button type="button" class="auth-btn-primary" id="btnRefreshProactive">Refresh Plan</button>
+          <button type="button" class="auth-btn-primary" id="btnRefreshProactive" data-tooltip="Refresh Plan">Refresh Plan</button>
         </div>
         <div id="proactiveList" class="proactive-list"></div>
       </div>
@@ -314,9 +313,9 @@
       <!-- Tab 4: Editable Agent Persona, Modes & Quick Apps Settings -->
       <div class="modal-tab-body hidden" id="tabBodyAgentSettings">
         <div class="cfg-subtabs" role="tablist" aria-label="Settings Sections">
-          <button type="button" class="cfg-subtab-btn active" id="cfgSubTabPersona">Persona &amp; Tone</button>
-          <button type="button" class="cfg-subtab-btn" id="cfgSubTabModes">Modes</button>
-          <button type="button" class="cfg-subtab-btn" id="cfgSubTabApps">Quick Apps</button>
+          <button type="button" class="cfg-subtab-btn active" id="cfgSubTabPersona" data-tooltip="Persona">Persona &amp; Tone</button>
+          <button type="button" class="cfg-subtab-btn" id="cfgSubTabModes" data-tooltip="Modes">Modes</button>
+          <button type="button" class="cfg-subtab-btn" id="cfgSubTabApps" data-tooltip="Quick Apps">Quick Apps</button>
         </div>
 
         <div id="cfgPanelPersona" class="cfg-subpanel">
@@ -331,22 +330,10 @@
             <textarea id="cfgTonePrompt" class="msg-input cfg-tone-textarea" rows="3" placeholder="Warm, natural, supportive, and concise"></textarea>
 
             <div class="cfg-chip-row" id="cfgToneChips">
-              <button type="button" class="cfg-chip" data-tone="Warm, caring, affectionate, and gentle">Warm &amp; Caring</button>
-              <button type="button" class="cfg-chip" data-tone="Focused coach, structured, motivating, and clear">Focused Coach</button>
-              <button type="button" class="cfg-chip" data-tone="Direct, concise, executive, and professional">Direct &amp; Professional</button>
-              <button type="button" class="cfg-chip" data-tone="Playful, witty, cheerful, and encouraging">Playful</button>
-            </div>
-
-            <div class="cfg-avatar-row">
-              <img src="./assets/vani-avatar.png" alt="Current Avatar Preview" id="cfgAvatarPreview" class="cfg-avatar-preview" />
-              <div class="cfg-avatar-controls">
-                <span class="cfg-field-label" style="margin:0;">Portrait Avatar (Optional Custom Photo)</span>
-                <div class="cfg-footer-actions">
-                  <input type="file" id="cfgAvatarFileInput" accept="image/png,image/jpeg,image/webp" hidden />
-                  <button type="button" class="auth-btn-secondary proactive-btn" id="btnCfgAvatarUpload">Upload Photo</button>
-                  <button type="button" class="auth-btn-secondary proactive-btn" id="btnCfgAvatarReset">Use Default</button>
-                </div>
-              </div>
+              <button type="button" class="cfg-chip" data-tone="Warm, caring, affectionate, and gentle" data-tooltip="Warm Tone">Warm &amp; Caring</button>
+              <button type="button" class="cfg-chip" data-tone="Focused coach, structured, motivating, and clear" data-tooltip="Coach Tone">Focused Coach</button>
+              <button type="button" class="cfg-chip" data-tone="Direct, concise, executive, and professional" data-tooltip="Direct Tone">Direct &amp; Professional</button>
+              <button type="button" class="cfg-chip" data-tone="Playful, witty, cheerful, and encouraging" data-tooltip="Playful Tone">Playful</button>
             </div>
           </div>
         </div>
@@ -355,7 +342,7 @@
           <div class="memory-card">
             <div class="cfg-section-head">
               <h4>Rename &amp; Customize Modes</h4>
-              <button type="button" class="auth-btn-secondary proactive-btn" id="btnCfgAddMode">+ Add Mode</button>
+              <button type="button" class="auth-btn-secondary proactive-btn" id="btnCfgAddMode" data-tooltip="Add Mode">+ Add Mode</button>
             </div>
             <div id="cfgModesList" class="cfg-items-list"></div>
           </div>
@@ -367,7 +354,7 @@
             <div class="cfg-app-add-row">
               <input type="text" id="cfgNewAppName" class="msg-input" placeholder="App name (e.g., Notion)" />
               <input type="text" id="cfgNewAppUrl" class="msg-input" placeholder="https://www.notion.so" />
-              <button type="button" class="auth-btn-primary proactive-btn" id="btnCfgAddApp">Add</button>
+              <button type="button" class="auth-btn-primary proactive-btn" id="btnCfgAddApp" data-tooltip="Add App">Add</button>
             </div>
             <div id="cfgQuickAppsList" class="cfg-items-list"></div>
           </div>
@@ -376,9 +363,9 @@
         <div class="cfg-footer-bar">
           <span class="sec-feedback" id="cfgSaveFeedback" style="margin:0;"></span>
           <div class="cfg-footer-actions">
-            <button type="button" class="btn-danger-soft" id="btnDeleteAccount">Delete Account</button>
-            <button type="button" class="auth-btn-secondary proactive-btn" id="btnCfgReset">Reset Defaults</button>
-            <button type="button" class="auth-btn-primary" id="btnCfgSave">Save Settings</button>
+            <button type="button" class="btn-danger-soft" id="btnDeleteAccount" data-tooltip="Delete Account">Delete Account</button>
+            <button type="button" class="auth-btn-secondary proactive-btn" id="btnCfgReset" data-tooltip="Reset Defaults">Reset Defaults</button>
+            <button type="button" class="auth-btn-primary" id="btnCfgSave" data-tooltip="Save Settings" data-tooltip-align="right">Save Settings</button>
           </div>
         </div>
       </div>
@@ -390,7 +377,7 @@
     <div class="modal-card" style="width:min(94vw,430px);">
       <div class="modal-header">
         <h3 id="delAccTitle">Delete Account Permanently</h3>
-        <button type="button" class="icon-btn mini-btn" data-close="deleteAccountModal" aria-label="Close">
+        <button type="button" class="icon-btn mini-btn" data-close="deleteAccountModal" data-tooltip="Close" data-tooltip-align="right" aria-label="Close">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
@@ -399,8 +386,8 @@
       </p>
       <div class="auth-error hidden" id="delAccErrorMsg" role="alert"></div>
       <div class="cfg-footer-actions" style="justify-content:flex-end;">
-        <button type="button" class="auth-btn-secondary proactive-btn" id="btnCancelDeleteAccount" data-close="deleteAccountModal">Cancel</button>
-        <button type="button" class="btn-danger-solid" id="btnConfirmDeleteAccount">Yes, Delete My Account</button>
+        <button type="button" class="auth-btn-secondary proactive-btn" id="btnCancelDeleteAccount" data-close="deleteAccountModal" data-tooltip="Cancel">Cancel</button>
+        <button type="button" class="btn-danger-solid" id="btnConfirmDeleteAccount" data-tooltip="Confirm Delete">Yes, Delete My Account</button>
       </div>
     </div>
   </div>
@@ -434,10 +421,10 @@
           <textarea id="onbTonePrompt" class="msg-input cfg-tone-textarea" rows="3" placeholder="Warm, natural, supportive, and concise"></textarea>
 
           <div class="cfg-chip-row" id="onbToneChips">
-            <button type="button" class="cfg-chip" data-tone="Warm, caring, affectionate, and gentle">Warm &amp; Caring</button>
-            <button type="button" class="cfg-chip" data-tone="Focused coach, structured, motivating, and clear">Focused Coach</button>
-            <button type="button" class="cfg-chip" data-tone="Direct, concise, executive, and professional">Direct &amp; Professional</button>
-            <button type="button" class="cfg-chip" data-tone="Playful, witty, cheerful, and encouraging">Playful</button>
+            <button type="button" class="cfg-chip" data-tone="Warm, caring, affectionate, and gentle" data-tooltip="Warm Tone">Warm &amp; Caring</button>
+            <button type="button" class="cfg-chip" data-tone="Focused coach, structured, motivating, and clear" data-tooltip="Coach Tone">Focused Coach</button>
+            <button type="button" class="cfg-chip" data-tone="Direct, concise, executive, and professional" data-tooltip="Direct Tone">Direct &amp; Professional</button>
+            <button type="button" class="cfg-chip" data-tone="Playful, witty, cheerful, and encouraging" data-tooltip="Playful Tone">Playful</button>
           </div>
         </div>
       </div>
@@ -446,13 +433,13 @@
       <div class="onb-step-body hidden" id="onbStep2">
         <div class="cfg-section-head">
           <span class="cfg-hint">Rename existing modes (e.g., Work, Study, Life Partner) or add custom modes.</span>
-          <button type="button" class="auth-btn-secondary proactive-btn" id="btnOnbAddMode">+ Add Mode</button>
+          <button type="button" class="auth-btn-secondary proactive-btn" id="btnOnbAddMode" data-tooltip="Add Mode">+ Add Mode</button>
         </div>
         <div class="cfg-chip-row" id="onbModePresetChips">
-          <button type="button" class="cfg-chip" data-mode-label="Work" data-mode-theme="blue" data-mode-tone="Focused, structured, proactive productivity partner">+ Work</button>
-          <button type="button" class="cfg-chip" data-mode-label="Study" data-mode-theme="blue" data-mode-tone="Clear, patient tutor and coding coach">+ Study</button>
-          <button type="button" class="cfg-chip" data-mode-label="Life Partner" data-mode-theme="pink" data-mode-tone="Warm, affectionate, supportive companion">+ Life Partner</button>
-          <button type="button" class="cfg-chip" data-mode-label="Fitness" data-mode-theme="blue" data-mode-tone="Energetic workout and habit accountability coach">+ Fitness</button>
+          <button type="button" class="cfg-chip" data-mode-label="Work" data-mode-theme="blue" data-mode-tone="Focused, structured, proactive productivity partner" data-tooltip="Work Mode">+ Work</button>
+          <button type="button" class="cfg-chip" data-mode-label="Study" data-mode-theme="blue" data-mode-tone="Clear, patient tutor and coding coach" data-tooltip="Study Mode">+ Study</button>
+          <button type="button" class="cfg-chip" data-mode-label="Life Partner" data-mode-theme="pink" data-mode-tone="Warm, affectionate, supportive companion" data-tooltip="Partner Mode">+ Life Partner</button>
+          <button type="button" class="cfg-chip" data-mode-label="Fitness" data-mode-theme="blue" data-mode-tone="Energetic workout and habit accountability coach" data-tooltip="Fitness Mode">+ Fitness</button>
         </div>
         <div id="onbModesList" class="cfg-items-list"></div>
       </div>
@@ -463,22 +450,22 @@
         <div class="cfg-app-add-row">
           <input type="text" id="onbNewAppName" class="msg-input" placeholder="App name (e.g., Notion)" />
           <input type="text" id="onbNewAppUrl" class="msg-input" placeholder="https://www.notion.so" />
-          <button type="button" class="auth-btn-primary proactive-btn" id="btnOnbAddApp">Add</button>
+          <button type="button" class="auth-btn-primary proactive-btn" id="btnOnbAddApp" data-tooltip="Add App">Add</button>
         </div>
         <div class="cfg-chip-row" id="onbAppPresetChips">
-          <button type="button" class="cfg-chip" data-app-name="LinkedIn" data-app-url="https://www.linkedin.com">+ LinkedIn</button>
-          <button type="button" class="cfg-chip" data-app-name="Notion" data-app-url="https://www.notion.so">+ Notion</button>
-          <button type="button" class="cfg-chip" data-app-name="Google Calendar" data-app-url="https://calendar.google.com">+ Calendar</button>
-          <button type="button" class="cfg-chip" data-app-name="Spotify Web" data-app-url="https://open.spotify.com">+ Spotify</button>
+          <button type="button" class="cfg-chip" data-app-name="LinkedIn" data-app-url="https://www.linkedin.com" data-tooltip="Add LinkedIn">+ LinkedIn</button>
+          <button type="button" class="cfg-chip" data-app-name="Notion" data-app-url="https://www.notion.so" data-tooltip="Add Notion">+ Notion</button>
+          <button type="button" class="cfg-chip" data-app-name="Google Calendar" data-app-url="https://calendar.google.com" data-tooltip="Add Calendar">+ Calendar</button>
+          <button type="button" class="cfg-chip" data-app-name="Spotify Web" data-app-url="https://open.spotify.com" data-tooltip="Add Spotify">+ Spotify</button>
         </div>
         <div id="onbQuickAppsList" class="cfg-items-list"></div>
       </div>
 
       <div class="onb-footer-row">
-        <button type="button" class="auth-btn-secondary hidden" id="btnOnbBack">Back</button>
+        <button type="button" class="auth-btn-secondary hidden" id="btnOnbBack" data-tooltip="Back">Back</button>
         <div class="cfg-footer-actions">
-          <button type="button" class="auth-btn-primary" id="btnOnbNext">Next</button>
-          <button type="button" class="auth-btn-primary hidden" id="btnOnbFinish">Finish &amp; Start</button>
+          <button type="button" class="auth-btn-primary" id="btnOnbNext" data-tooltip="Next">Next</button>
+          <button type="button" class="auth-btn-primary hidden" id="btnOnbFinish" data-tooltip="Finish" data-tooltip-align="right">Finish &amp; Start</button>
         </div>
       </div>
     </div>
@@ -500,7 +487,7 @@
         <!-- Prominent Continue with Google OAuth 2.0 -->
         <div id="googleButtonShell" class="google-button-shell">
           <div id="googleSignInBtnWrap" class="google-btn-wrap hidden"></div>
-          <button type="button" class="google-oauth-btn" id="btnGoogleContinue">
+          <button type="button" class="google-oauth-btn" id="btnGoogleContinue" data-tooltip="Continue with Google">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-8.97Z"/>
               <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
@@ -516,18 +503,18 @@
 
         <!-- Sign Up First, Switch to Sign In -->
         <div class="auth-mode-tabs" role="tablist" aria-label="Authentication mode">
-          <button type="button" class="auth-mode-tab active" id="authTabRegister" role="tab" aria-selected="true">Sign Up</button>
-          <button type="button" class="auth-mode-tab" id="authTabLogin" role="tab" aria-selected="false">Sign In</button>
+          <button type="button" class="auth-mode-tab active" id="authTabRegister" role="tab" aria-selected="true" data-tooltip="Sign Up">Sign Up</button>
+          <button type="button" class="auth-mode-tab" id="authTabLogin" role="tab" aria-selected="false" data-tooltip="Sign In">Sign In</button>
         </div>
 
         <form id="emailAuthForm" class="sec-form-stack" novalidate>
           <div id="authNameWrap">
             <input type="text" id="authNameInput" class="msg-input" style="width:100%;" maxlength="80" placeholder="Full name (e.g., Alex Rivera)" autocomplete="name" />
           </div>
-          <input type="email" id="authEmailInput" class="msg-input" placeholder="Email address" autocomplete="email" required />
+          <input type="email" id="authEmailInput" class="msg-input" placeholder="Email address (e.g., name@gmail.com)" inputmode="email" autocomplete="email" required />
           <div class="auth-input-wrap">
             <input type="password" id="authPasswordInput" class="msg-input" placeholder="Password (min 6 characters)" autocomplete="new-password" required />
-            <button type="button" class="eye-toggle-btn" id="btnAuthPassToggle" aria-label="Show password">
+            <button type="button" class="eye-toggle-btn" id="btnAuthPassToggle" data-tooltip="Show Password" data-tooltip-align="right" aria-label="Show password">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </div>
@@ -539,21 +526,21 @@
             <input type="password" id="authPasswordConfirmInput" class="msg-input" style="width:100%;" placeholder="Confirm password" autocomplete="new-password" />
           </div>
           <div id="authForgotRow" class="auth-forgot-row hidden">
-            <button type="button" class="auth-link-btn" id="btnAuthForgot">Forgot Password?</button>
+            <button type="button" class="auth-link-btn" id="btnAuthForgot" data-tooltip="Forgot Password">Forgot Password?</button>
           </div>
-          <button type="submit" class="auth-btn-primary" id="btnAuthSubmit">
+          <button type="submit" class="auth-btn-primary" id="btnAuthSubmit" data-tooltip="Create Account">
             <span class="btn-spinner hidden" id="authSubmitSpinner" aria-hidden="true"></span>
             <span id="authSubmitLabel">Create Account</span>
           </button>
-          <button type="button" class="auth-link-btn" id="btnAuthSwitchHint">Already have an account? Sign In</button>
+          <button type="button" class="auth-link-btn" id="btnAuthSwitchHint" data-tooltip="Switch Mode">Already have an account? Sign In</button>
         </form>
       </div>
 
       <!-- Inline Forgot Password & 6-Digit OTP Reset Flow -->
       <div id="forgotPasswordView" class="sec-form-stack hidden">
         <div id="forgotStepRequest" class="sec-form-stack">
-          <input type="email" id="forgotEmailInput" class="msg-input" placeholder="Enter your account email" autocomplete="email" />
-          <button type="button" class="auth-btn-primary" id="btnSendResetOtp">
+          <input type="email" id="forgotEmailInput" class="msg-input" placeholder="Enter your account email (e.g., name@gmail.com)" inputmode="email" autocomplete="email" />
+          <button type="button" class="auth-btn-primary" id="btnSendResetOtp" data-tooltip="Send Code">
             <span class="btn-spinner hidden" id="forgotSendSpinner" aria-hidden="true"></span>
             <span>Send 6-Digit Code</span>
           </button>
@@ -562,18 +549,18 @@
           <input type="text" id="resetOtpInput" class="msg-input" placeholder="Enter 6-digit verification code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
           <div class="auth-input-wrap">
             <input type="password" id="resetNewPassInput" class="msg-input" placeholder="New password (min 6 characters)" autocomplete="new-password" />
-            <button type="button" class="eye-toggle-btn" id="btnResetPassToggle" aria-label="Show new password">
+            <button type="button" class="eye-toggle-btn" id="btnResetPassToggle" data-tooltip="Show Password" data-tooltip-align="right" aria-label="Show new password">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
             </button>
           </div>
           <input type="password" id="resetConfirmPassInput" class="msg-input" placeholder="Confirm new password" autocomplete="new-password" />
-          <button type="button" class="auth-btn-primary" id="btnConfirmResetPass">
+          <button type="button" class="auth-btn-primary" id="btnConfirmResetPass" data-tooltip="Reset Password">
             <span class="btn-spinner hidden" id="forgotResetSpinner" aria-hidden="true"></span>
             <span>Reset Password</span>
           </button>
         </div>
-        <button type="button" class="auth-link-btn" id="btnAlreadyHaveCode">I already have a 6-digit code</button>
-        <button type="button" class="auth-link-btn" id="btnBackToAuth">Back to Sign In</button>
+        <button type="button" class="auth-link-btn" id="btnAlreadyHaveCode" data-tooltip="Enter Code">I already have a 6-digit code</button>
+        <button type="button" class="auth-link-btn" id="btnBackToAuth" data-tooltip="Sign In">Back to Sign In</button>
       </div>
       <p class="auth-legal-footer">
         By continuing, you agree to our <a href="/terms.html">Terms</a> &amp; <a href="/privacy.html">Privacy Policy</a>.
@@ -581,16 +568,9 @@
     </div>
   </div>
 
-  <!-- Interactive Floating Hover Pill (i | Button Name) -->
-  <div class="hover-pill hidden" id="hoverPill" role="tooltip">
-    <button type="button" class="hover-pill-info-btn" id="hoverPillInfoBtn" aria-label="Show button description">i</button>
-    <span class="hover-pill-sep">|</span>
-    <span class="hover-pill-name" id="hoverPillName">Button</span>
-  </div>
-
   <script src="/js/lipsync.js?v=20261219"></script>
-  <script src="/js/avatar.js?v=20261219"></script>
+  <script src="/js/avatar.js?v=20261219c"></script>
   <script type="module" src="/js/particles.js?v=20261219"></script>
-  <script src="/js/app.js?v=20261219b"></script>
+  <script src="/js/app.js?v=20261219c"></script>
 </body>
 </html>

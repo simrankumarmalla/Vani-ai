@@ -229,8 +229,51 @@ function verifyResetOtpHash(email, code, expectedHash) {
   }
 }
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function normalizeEmail(raw = "") {
+  return String(raw || "")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+function validateEmail(raw = "") {
+  const email = normalizeEmail(raw);
+  if (!email) {
+    return { valid: false, email: "", error: "Please enter your email address." };
+  }
+  const atIdx = email.indexOf("@");
+  if (atIdx <= 0) {
+    return {
+      valid: false,
+      email,
+      error: "Please enter a valid email address with '@' (for example: name@gmail.com).",
+    };
+  }
+  const domainPart = email.slice(atIdx + 1);
+  if (!domainPart.includes(".")) {
+    return {
+      valid: false,
+      email,
+      error: "Please include a domain ending like .com or .in in your email (for example: name@gmail.com).",
+    };
+  }
+  if (!EMAIL_REGEX.test(email)) {
+    return {
+      valid: false,
+      email,
+      error: "Please enter a valid email address (for example: name@gmail.com).",
+    };
+  }
+  return { valid: true, email, error: "" };
+}
+
 module.exports = {
   SESSION_COOKIE_NAME,
+  EMAIL_REGEX,
+  normalizeEmail,
+  validateEmail,
   getGoogleClientId,
   setGoogleVerifierForTest,
   verifyGoogleIdToken,
